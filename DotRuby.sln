@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# 
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotRuby", "DotRuby\DotRuby.csproj", "{FEF3B6FF-77A9-49B5-8A84-82C66A63FD42}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Parser", "Parser\Parser.csproj", "{E47C63A5-B89D-4DCE-89A3-3A58ACC0AAD4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ManualTesting", "ManualTesting\ManualTesting.csproj", "{7B26A8BE-FC52-499A-9D5D-55072C686406}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interpreter", "Interpreter\Interpreter.csproj", "{EA061BA4-318D-4F48-BAB7-A0BD03D9BEE9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interpreter.Tests", "Interpreter.Tests\Interpreter.Tests.csproj", "{26E2BCE2-8FED-4A51-9A3D-69A35380AD87}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Optimizer", "Optimizer\Optimizer.csproj", "{D301DD24-156C-468D-B600-23FCE4DA217B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "Core\Core.csproj", "{A1F55C87-B74B-4A95-A577-A8FAA3511F36}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RubySpec.Tests", "RubySpec.Tests\RubySpec.Tests.csproj", "{88E38428-88A7-4398-AC4F-CC64EC00326A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FEF3B6FF-77A9-49B5-8A84-82C66A63FD42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FEF3B6FF-77A9-49B5-8A84-82C66A63FD42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FEF3B6FF-77A9-49B5-8A84-82C66A63FD42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FEF3B6FF-77A9-49B5-8A84-82C66A63FD42}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E47C63A5-B89D-4DCE-89A3-3A58ACC0AAD4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E47C63A5-B89D-4DCE-89A3-3A58ACC0AAD4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E47C63A5-B89D-4DCE-89A3-3A58ACC0AAD4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E47C63A5-B89D-4DCE-89A3-3A58ACC0AAD4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7B26A8BE-FC52-499A-9D5D-55072C686406}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7B26A8BE-FC52-499A-9D5D-55072C686406}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7B26A8BE-FC52-499A-9D5D-55072C686406}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7B26A8BE-FC52-499A-9D5D-55072C686406}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EA061BA4-318D-4F48-BAB7-A0BD03D9BEE9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA061BA4-318D-4F48-BAB7-A0BD03D9BEE9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA061BA4-318D-4F48-BAB7-A0BD03D9BEE9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EA061BA4-318D-4F48-BAB7-A0BD03D9BEE9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{26E2BCE2-8FED-4A51-9A3D-69A35380AD87}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{26E2BCE2-8FED-4A51-9A3D-69A35380AD87}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{26E2BCE2-8FED-4A51-9A3D-69A35380AD87}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{26E2BCE2-8FED-4A51-9A3D-69A35380AD87}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D301DD24-156C-468D-B600-23FCE4DA217B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D301DD24-156C-468D-B600-23FCE4DA217B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1F55C87-B74B-4A95-A577-A8FAA3511F36}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1F55C87-B74B-4A95-A577-A8FAA3511F36}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1F55C87-B74B-4A95-A577-A8FAA3511F36}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1F55C87-B74B-4A95-A577-A8FAA3511F36}.Release|Any CPU.Build.0 = Release|Any CPU
+		{88E38428-88A7-4398-AC4F-CC64EC00326A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{88E38428-88A7-4398-AC4F-CC64EC00326A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{88E38428-88A7-4398-AC4F-CC64EC00326A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{88E38428-88A7-4398-AC4F-CC64EC00326A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,15 @@
+language/and_spec.rb
+language/or_spec.rb
+language/if_spec.rb
+language/unless_spec.rb
+language/not_spec.rb
+core/integer/divide_spec.rb
+core/integer/even_spec.rb
+core/integer/odd_spec.rb
+core/integer/pow_spec.rb
+library/base64/decode64_spec.rb
+library/base64/encode64_spec.rb
+library/base64/strict_decode64_spec.rb
+library/base64/strict_encode64_spec.rb
+library/base64/urlsafe_decode64_spec.rb
+library/base64/urlsafe_encode64_spec.rb

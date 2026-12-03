@@ -1,0 +1,66 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+      <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+      <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+<!--    &lt;!&ndash; Exclude everything under Prism from build/pack/copy, but keep it visible in the project tree &ndash;&gt;-->
+<!--    <ItemGroup>-->
+<!--      &lt;!&ndash; Prevent SDK default globs from compiling or treating files under Prism as resources/content &ndash;&gt;-->
+<!--      <Compile Remove="Prism\**\*" />-->
+<!--      <EmbeddedResource Remove="Prism\**\*" />-->
+<!--      <Content Remove="Prism\**\*" />-->
+<!--    </ItemGroup>-->
+
+<!--    <ItemGroup>-->
+<!--      &lt;!&ndash; Re-add as None so they appear in the IDE without affecting the build/output &ndash;&gt;-->
+<!--      <None Include="Prism\**\*" />-->
+<!--      <None Update="Prism\**\*">-->
+<!--        <Pack>false</Pack>-->
+<!--        <CopyToOutputDirectory>Never</CopyToOutputDirectory>-->
+<!--      </None>-->
+<!--      &lt;!&ndash; Ensure the folder is shown even if empty &ndash;&gt;-->
+<!--      <Folder Include="Prism\" />-->
+<!--    </ItemGroup>-->
+    <ItemGroup>
+        <Folder Include="Prism\" />
+        <None Include="Prism\**\*">
+            <Pack>false</Pack>
+            <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+        </None>
+        <None Update="Prism\**\*">
+            <Pack>false</Pack>
+            <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
+    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+        <PrismSource Include="Prism/src/**/*.c;Native/prism_adapter.c" />
+        <PrismHeader Include="Prism/include/**/*.h" />
+        <None Include="$(IntermediateOutputPath)native/libdotruby_prism.so"
+              Link="libdotruby_prism.so"
+              CopyToOutputDirectory="PreserveNewest"
+              CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <Target Name="BuildPrismAdapter" BeforeTargets="PrepareForBuild"
+            Condition="$([MSBuild]::IsOSPlatform('Linux'))"
+            Inputs="@(PrismSource);@(PrismHeader);$(MSBuildProjectFullPath)"
+            Outputs="$(IntermediateOutputPath)native/libdotruby_prism.so">
+        <MakeDir Directories="$(IntermediateOutputPath)native" />
+        <Exec Command="cc -O2 -fPIC -fvisibility=hidden -DPRISM_EXPORT_SYMBOLS -shared -IPrism/include -o &quot;$(IntermediateOutputPath)native/libdotruby_prism.so&quot; @(PrismSource->'&quot;%(FullPath)&quot;', ' ')" />
+        <ItemGroup>
+            <FileWrites Include="$(IntermediateOutputPath)native/libdotruby_prism.so" />
+        </ItemGroup>
+    </Target>
+</Project>

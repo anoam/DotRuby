@@ -1,0 +1,229 @@
+using System.Collections;
+using System.Reflection;
+using System.Linq.Expressions;
+using System.Security.Cryptography;
+using System.Text;
+using DotRuby.Interpreter;
+using Xunit;
+namespace DotRuby.Interpreter.Tests;
+public sealed class HashTransformKeysTests
+{
+    public static IEnumerable<object[]> NativeCases()
+    {
+        foreach(var json in new[]{false,true})
+        foreach(var optimize in new[]{false,true})
+        foreach(var exits in new[]{false,true})
+        {
+            yield return ["basic", basic, "de71337954372facbd3a892b2f778b19292c1fdb5c58d171ec40790988076750", json, optimize, exits];
+            yield return ["conversion", conversion, "c7187c61ca7658fcb9020d62153c3527b68ff82dd1d76c85983a322ae9537bd7", json, optimize, exits];
+            yield return ["mapping", mapping, "dc52eaeacd43e595bbdf1a2d89bccb964cfceb8159dcb1f41c74b05af97cd5ea", json, optimize, exits];
+            yield return ["callbacks", callbacks, "ca45293b1ad723901dfc97d3ae374d13fc1f3d42dfda28b1216aa764bef92087", json, optimize, exits];
+            yield return ["control", control, "937883c9d9748392079a35ea3a58f6c993a9e8ed5f4601f64e822d7dea9d23f6", json, optimize, exits];
+            yield return ["enumerator", enumerator, "24d9a5058c6846f1497b9c9618b4a90843d73143d2d6862bbc643c78da5b11d8", json, optimize, exits];
+            yield return ["metadata", metadata, "553aaf6aa8cb39be4db025aec20473d169badcbc4133960d44be58f8945e9ffb", json, optimize, exits];
+            yield return ["dispatch", dispatch, "3807fb0b55fe5aff6f6796e8c3fb79e04965432b8e6f62e6684d8411dc3438de", json, optimize, exits];
+            yield return ["bypass", bypass, "3119fec481a6aa496bf2cdb4962bbbd51695d9908bca1a681c0af992a9c32178", json, optimize, exits];
+            yield return ["strings", strings, "f2a632f74cc3a42ee403b70816ce15f869ea1598fdbcdc987c07c36016835780", json, optimize, exits];
+        }
+    }
+    [Theory][MemberData(nameof(NativeCases))]
+    public void MatchesPinnedNative(string name,string source,string expected,bool json,bool optimize,bool exits)
+    {
+        Assert.NotEmpty(name);
+        using var output=new StringWriter {NewLine="\n"};
+        var runtime=new RubyInterpreter(output,optimize?new IdentityOptimizer():null,
+            new RubyInterpreterOptions {OptimizeRootLambdaExits=exits});
+        Run(runtime,source,json);
+        Assert.Equal(expected,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(output.ToString()))).ToLowerInvariant());
+    }
+    private sealed class IdentityOptimizer:IPlanOptimizer
+    {
+        public int ContractVersion=>IPlanOptimizer.CurrentContractVersion;
+        public ExecutionPlan Optimize(ExecutionPlan plan)=>plan;
+    }
+    private static void Run(RubyInterpreter runtime,string source,bool json)
+    {using var script=runtime.PrepareBytecode(source,useJson:json);script.Execute();}
+    private const string basic = """
+h={a:1,b:nil,c:false,d:4};r=h.transform_keys{|k|puts k;k==:a ? nil : k==:b ? false : :same};puts r.class,r.keys,r.values,h.keys,h.values,r.default,r.default_proc,r.compare_by_identity?
+puts h.transform_keys({a:nil,b:false,c: :same,d: :same}){|k|raise 'hit'}.keys
+puts h.transform_keys({a: :new}).keys,h.transform_keys({a: :new}){|k|puts 'miss',k;:other}.values
+h={};40.times{|i|h[i]=i};h.delete(0);r=h.transform_keys{|k|k==39 ? 1 : k};puts r.keys,r.values,h.length
+x=Object.new;y=Object.new;h={x=>[],y=>[2]};r=h.transform_keys({x=>y});puts r.length,r.values;r[y]<<7;puts h[y]
+""";
+    private const string conversion = """
+class Map;def initialize(h);@h=h;end;def to_hash;puts 'convert';@h;end;private :to_hash;end
+h={a:1,b:2};puts h.transform_keys(Map.new({a: :z})).keys
+puts({}.transform_keys(Map.new({})).length)
+[nil,false,true,1,[],Object.new].each do |x|;begin;{}.transform_keys(x){raise 'block'};rescue TypeError=>e;puts e.message;end;end
+[nil,false,true,1,[]].each do |x|;begin;{}.transform_keys(Map.new(x)){raise 'block'};rescue TypeError=>e;puts e.message;end;end
+class Changing;def to_hash;$h[:added]=17;{};end;private :to_hash;end
+$h={};puts $h.transform_keys(Changing.new).keys
+begin;{}.transform_keys(1,2){raise 'block'};rescue ArgumentError=>e;puts e.message;end
+h={a:1};puts h.transform_keys(a: :new).keys,h.transform_keys(**{}).class
+""";
+    private const string mapping = """
+h={a:1,b:2,c:nil,d:false};m=Hash.new{|a,b|raise 'default proc'};m[:a]=nil;m[:b]=false
+class << m;def [](k);raise 'get';end;def default(k=nil);raise 'default';end;def to_hash;raise 'actual conversion';end;end
+r=h.transform_keys(m){|k|puts 'miss',k;:other};puts r.keys,r.values
+h={'x'=>1,'y'=>2};a='x';m={}.compare_by_identity;m[a]=false;puts h.transform_keys(m).keys
+m={a: :first};h={a:1,b:2,c:3};r=h.transform_keys(m){|k|m[:c]=:last;:middle};puts r.keys,r.values
+""";
+    private const string callbacks = """
+h={a:1,b:2,c:3};r=h.transform_keys{|k|puts k;if k==:a;h[:a]=17;h[:b]=19;h.delete(:c);end;k};puts r.keys,r.values,h.values
+h={a:1,b:2};r=h.transform_keys{|k|h.clear;k};puts r.keys,r.values,h.length;h[:after]=23;puts h.values
+h={a:1,b:2};begin;h.transform_keys{|k|h[:new]=17;k};rescue RuntimeError=>e;puts e.message;end;h[:after]=19;puts h.keys
+h={a:1,b:2};begin;h.transform_keys{|k|h.replace({z:1});k};rescue RuntimeError=>e;puts e.message;end;puts h.keys
+h={a:1};begin;h.transform_keys{|k|h.rehash;k};rescue RuntimeError=>e;puts e.message;end;h[:after]=7;puts h.keys
+h={a:1,b:2};r=h.transform_keys{|k|begin;h.transform_keys{|x|h.delete(:b);x};ensure;puts k;end;k};puts r.keys,r.values;h[:after]=11;puts h.keys
+""";
+    private const string control = """
+h={a:1,b:2};r=h.transform_keys{|k|h[:a]=17;break 19 if k==:b;k};puts r,h.values;h[:after]=23;puts h.keys
+h={a:1,b:2};begin;h.transform_keys{|k|h[:a]=29;raise 'failure' if k==:b;k};rescue RuntimeError=>e;puts e.message;end;h[:after]=31;puts h.values
+class C;def run(h);h.transform_keys{|k|return 37 if k==:b;k};end;end
+h={a:1,b:2};puts C.new.run(h);h[:after]=41;puts h.keys
+f=->(h){h.transform_keys{|k|return 43 if k==:b;k}};h={a:1,b:2};puts f.call(h);h[:after]=47;puts h.keys
+h={a:1};i=0;r=h.transform_keys{|k|i=i+1;redo if i==1;next nil};puts i,r.keys,r.values
+h={[1,2]=>3};r=h.transform_keys{|a,b,c|puts a,b,c;:done};puts r.values
+""";
+    private const string enumerator = """
+h={a:1,b:2};e=h.transform_keys;f=h.transform_keys;puts e.class,e.size,e.each==e,e==f;h[:c]=3;puts e.size
+r=e.each{|k|puts k;:same};puts r.keys,r.values,h.keys,e.size
+x=e.each({a:nil});puts x.class,x.size;puts x.each{|k|false}.keys
+y=e.each(1,2);begin;y.each{|k|k};rescue ArgumentError=>err;puts err.message;end
+class << h
+ def transform_keys(x=17);puts 'late transform',x;yield :late;29;end
+ def size;raise 'size';end
+ def length;raise 'length';end
+ private :transform_keys
+end
+puts e.size,e.each{|a,b|puts a,b;false},x.each{false}
+""";
+    private const string metadata = """
+class Child<Hash;def initialize;@mark=17;super(19);end;def marker;@mark;end;end
+h=Child.new;h[:a]=[];class << h;def special;23;end;end;r=h.transform_keys{|k|k};puts r.class,r.default,r.default_proc,r.compare_by_identity?,h.marker,h.default,h.special;r[:a]<<29;puts h[:a]
+h=Hash.new{|a,b|raise 'proc'};h[:a]=false;r=h.transform_keys({});puts r.values,r.default,r.default_proc
+h={}.compare_by_identity;a='x';b='x';h[a]=1;h[b]=2;r=h.transform_keys({});puts r.compare_by_identity?,r.length,r.keys,r.values,h.length
+def kw(**rest);rest.transform_keys(a: :z);end;puts kw(a:17,b:19).keys
+""";
+    private const string dispatch = """
+module Wrap;def transform_keys(*args);puts 'wrap';super;end;end;class Child<Hash;prepend Wrap;end
+h=Child.new;h[:a]=17;puts h.transform_keys{|k|k}.values
+class Child;private :transform_keys;def hidden;transform_keys({});end;end;puts h.hidden.values;begin;h.transform_keys{};rescue NoMethodError;puts 'private';end
+class << h;def transform_keys(*args);23;end;end;puts h.transform_keys
+""";
+    private const string bypass = """
+h=Hash.new{|a,b|raise 'proc'};h['abc']=false;h[:keep]=17
+class << h
+ def each;raise 'each';end
+ def each_pair;raise 'each_pair';end
+ def keys;raise 'keys';end
+ def values;raise 'values';end
+ def [](k);raise 'get';end
+ def default(k=nil);raise 'default';end
+ def size;raise 'size';end
+ def length;raise 'length';end
+ def dup;raise 'dup';end
+ def initialize_copy(x);raise 'copy';end
+ def to_h;raise 'to_h';end
+ def to_hash;raise 'to_hash';end
+end
+class Hash;def initialize;raise 'initialize';end;def []=(k,v);raise 'set';end;end
+class String;def hash;raise 'hash';end;def eql?(v);raise 'base eql';end;end
+r=h.transform_keys({});puts r.keys,r.values,r.default_proc,h.transform_keys.size
+""";
+    private const string strings = """
+a='same';b='same';h={a:[],b:[2]};r=h.transform_keys{|k|k==:a ? a : b};a<<'!';b<<'?';puts r.keys,r.values,a,b
+a="a\xFFb";a.slice!(-2);h={a:1,b:2,c:3};r=h.transform_keys{|k|k==:a ? a : k==:b ? 'ab' : 'ab'.b};puts r.keys,r.values
+[false,true].each do |large|;h={};if large;9.times{|i|h[i]=i};h.clear;end;h[:x]=1;r=h.transform_keys{|k|'abc'};q='abc';pair=r.assoc(q);q<<'!';puts pair[0].length;end
+""";
+    private static IDictionary Globals(RubyInterpreter runtime) =>
+        (IDictionary)typeof(RubyInterpreter).GetField("globals", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
+    private static object Reference(object value) => value.GetType().GetProperty("Reference")!.GetValue(value)!;
+    private static object Property(object value, string name) => value.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(value)!;
+    private static object? Field(object value, string name) => value.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value);
+    private static void InstallKeys(RubyInterpreter runtime, bool json)
+    {
+        Run(runtime, "class Key<String;def hash;raise 'hash';end;end;$class=Key;$seed='abc'", json);
+        var globals = Globals(runtime); var seed = Reference(globals["$seed"]!); var type = seed.GetType();
+        var encoding = Property(seed, "Encoding");
+        var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
+            [typeof(RubyClass), encoding.GetType(), typeof(byte[])], null)!;
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            var key = constructor.Invoke([Reference(globals["$class"]!), encoding, Encoding.UTF8.GetBytes(name)]);
+            globals["$" + name] = globals["$seed"]!.GetType().GetMethod("op_Implicit", BindingFlags.Static | BindingFlags.Public,
+                null, [typeof(RubyObject)], null)!.Invoke(null, [key]);
+        }
+    }
+    [Theory][InlineData(false)][InlineData(true)]
+    public void ResultStartsNormalArAndDiscardsMetadataWhileRehashingCurrentKeys(bool json)
+    {
+        var runtime=new RubyInterpreter(TextWriter.Null);
+        InstallKeys(runtime,json);
+        var globals=Globals(runtime);
+        var a=Reference(globals["$a"]!);
+        var range=a.GetType().GetField("codeRange",BindingFlags.Instance|BindingFlags.NonPublic)!;
+        foreach(var identity in new[]{false,true})
+        foreach(var large in new[]{false,true})
+        {
+            Run(runtime,"class Child<Hash;def mark;@marker=[];end;end;$h=Child.new([]);$h.mark;$h[$a]=[];class << $h;def marker;17;end;end",json);
+            if(large)Run(runtime,"9.times{|i|$h[i]=i}",json);
+            if(identity)Run(runtime,"$h.compare_by_identity",json);
+            var h=Reference(globals["$h"]!);
+            h.GetType().GetProperty("IsKeywordArguments")!.SetValue(h,true);
+            range.SetValue(a,Enum.Parse(range.FieldType,"Unknown"));
+            // All keys collide, so even a large source leaves the fresh result AR.
+            Run(runtime,"$r=$h.transform_keys{|k|$a}",json);
+            var r=Reference(globals["$r"]!);
+            Assert.NotSame(h,r);
+            Assert.Equal("Hash",((RubyObject)r).Class.Name);
+            Assert.False((bool)Property(r,"ComparesByIdentity"));
+            Assert.False((bool)Field(r,"hasStAssociationLookup")!);
+            Assert.False((bool)Property(r,"IsKeywordArguments"));
+            Assert.True((bool)Property(Property(r,"DefaultValue"),"IsUnset"));
+            Assert.True((bool)Property(Property(r,"DefaultProc"),"IsUnset"));
+            Assert.Null(typeof(RubyObject).GetField("singletonClass",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(r));
+            Assert.Null(typeof(RubyObject).GetField("instanceVariables",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(r));
+            Assert.Equal("SevenBit",range.GetValue(a)!.ToString());
+            var entry=((IEnumerable)Field(r,"entries")!).Cast<object>().Single();
+            Assert.Same(a,Reference(Property(entry,"Key")));
+            Assert.NotNull(Property(entry,"StringHash"));
+            Assert.Equal(0,Field(h,"checkedIterationDepth"));
+            Assert.Equal(0,Field(h,"traversalDepth"));
+            Assert.Null(Field(h,"checkedInsertionError"));
+        }
+        Run(runtime,"$h={};9.times{|i|$h[i]=i};$r=$h.transform_keys({})",json);
+        Assert.True((bool)Field(Reference(globals["$r"]!),"hasStAssociationLookup")!);
+        Run(runtime,"$h.clear;$r=$h.transform_keys({})",json);
+        Assert.False((bool)Field(Reference(globals["$r"]!),"hasStAssociationLookup")!);
+    }
+    [Theory][InlineData(false)][InlineData(true)]
+    public void CapturesSourceValueBeforeMappingEqlCallbackAndRestoresGuards(bool json)
+    {
+        var runtime=new RubyInterpreter(TextWriter.Null);
+        InstallKeys(runtime,json);
+        Run(runtime,"$h={$a=>[],b:[2]};$old=$h[$a];$map={'a'=>:new};class << $a;def eql?(other);$h[$a]=[17];$h[:b]=[19];super;end;private :eql?;end;$r=$h.transform_keys($map)",json);
+        var globals=Globals(runtime);
+        var r=Reference(globals["$r"]!);
+        var entries=((IEnumerable)Field(r,"entries")!).Cast<object>().ToArray();
+        Assert.Same(Reference(globals["$old"]!),Reference(Property(entries[0],"Value")));
+        var h=Reference(globals["$h"]!);
+        Assert.Equal(0,Field(h,"checkedIterationDepth"));
+        Assert.Equal(0,Field(h,"traversalDepth"));
+        Assert.Null(Field(h,"checkedInsertionError"));
+        Run(runtime,"$h[:after]=23",json);
+    }
+    [Theory][InlineData(false,false)][InlineData(false,true)][InlineData(true,false)][InlineData(true,true)]
+    public void PreparedDispatchUsesCurrentVisibilityAndBody(bool json,bool optimize)
+    {
+        using var output=new StringWriter {NewLine="\n"};
+        var runtime=new RubyInterpreter(output,optimize?new IdentityOptimizer():null);
+        Run(runtime,"$h={a:1}",json);
+        using var prepared=runtime.PrepareBytecode("puts $h.transform_keys({}).class",useJson:json);
+        prepared.Execute();Run(runtime,"class Hash;def transform_keys(*keys);23;end;end",json);prepared.Execute();
+        Run(runtime,"class Hash;private :transform_keys;end",json);
+        Assert.Throws<RubyRaisedException>(()=>prepared.Execute());
+        Run(runtime,"class << $h;def transform_keys(*keys);[];end;end",json);prepared.Execute();
+        Assert.Equal("Hash\nInteger\nArray\n",output.ToString());
+    }
+}

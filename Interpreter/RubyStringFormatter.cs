@@ -1,0 +1,86 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+
+namespace DotRuby.Interpreter;
+
+internal static class RubyStringFormatter
+{
+    // dump is ASCII-only and differs from inspect for controls and Unicode.
+    internal static string Dump(RubyString value)
+    {
+        var bytes = value.Bytes;
+        var result = new StringBuilder("\"");
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var b = bytes[i];
+            var escape = b switch
+            {
+                (byte)'"' => "\\\"", (byte)'\\' => "\\\\", 7 => "\\a", 8 => "\\b",
+                9 => "\\t", 10 => "\\n", 11 => "\\v", 12 => "\\f", 13 => "\\r", 27 => "\\e",
+                (byte)'#' when i + 1 < bytes.Length && bytes[i + 1] is (byte)'{' or (byte)'@' or (byte)'$' => "\\#",
+                _ => null
+            };
+            if (escape is not null)
+                result.Append(escape);
+            else if (b is < 32 or 127)
+                result.Append($"\\x{b:X2}");
+            else if (b < 128)
+                result.Append((char)b);
+            else if (value.Encoding.Kind == RubyEncodingKind.Utf8 &&
+                     Rune.DecodeFromUtf8(bytes[i..], out var rune, out var consumed) == OperationStatus.Done)
+            {
+                result.Append(rune.Value <= 0xffff ? $"\\u{rune.Value:X4}" : $"\\u{{{rune.Value:X}}}");
+                i += consumed - 1;
+            }
+            else
+                result.Append($"\\x{b:X2}");
+        }
+        return result.Append('"').ToString();
+    }
+
+    // Read the bytes directly: Value cannot represent invalid UTF-8 or binary
+    // strings. This formatter never sends Ruby inspect/to_s messages.
+    internal static string Quote(RubyString value)
+    {
+        var bytes = value.Bytes;
+        var result = new StringBuilder("\"");
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var b = bytes[i];
+            var escape = b switch
+            {
+                (byte)'"' => "\\\"", (byte)'\\' => "\\\\", 7 => "\\a", 8 => "\\b",
+                9 => "\\t", 10 => "\\n", 11 => "\\v", 12 => "\\f", 13 => "\\r", 27 => "\\e",
+                (byte)'#' when i + 1 < bytes.Length && bytes[i + 1] is (byte)'{' or (byte)'@' or (byte)'$' => "\\#",
+                _ => null
+            };
+            if (escape is not null)
+                result.Append(escape);
+            else if (b is < 32 or 127)
+            {
+                if (value.Encoding.Kind == RubyEncodingKind.Utf8)
+                    result.Append($"\\u{b:X4}");
+                else
+                    AppendByte(b);
+            }
+            else if (b < 128)
+                result.Append((char)b);
+            else if (value.Encoding.Kind == RubyEncodingKind.Utf8 &&
+                     Rune.DecodeFromUtf8(bytes[i..], out var rune, out var consumed) == OperationStatus.Done)
+            {
+                if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.LineSeparator or
+                    UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned)
+                    result.Append(rune.Value <= 0xffff ? $"\\u{rune.Value:X4}" : $"\\u{{{rune.Value:X}}}");
+                else
+                    result.Append(rune.ToString());
+                i += consumed - 1;
+            }
+            else
+                AppendByte(b);
+        }
+        return result.Append('"').ToString();
+
+        void AppendByte(byte b) => result.Append($"\\x{b:X2}");
+    }
+}

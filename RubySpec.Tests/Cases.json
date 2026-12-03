@@ -1,0 +1,3707 @@
+[
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The '&&' statement / short-circuits evaluation at the first condition to be false",
+    "line": 5,
+    "source": "x = nil\ntrue && false && x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the first condition not to be true",
+    "line": 11,
+    "source": "value = nil\nputs(((begin\n(value && nil)\nend) == (nil)).class)\nputs(((begin\n(value && false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value && nil)\nend) == (false)).class)\nputs(((begin\n(value && false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" && 1 && nil && true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" && 1 && false && true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The '&&' statement evaluates to the first condition not to be true",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the last condition if all are true",
+    "line": 23,
+    "source": "puts(((begin\n(\"yes\" && 1)\nend) == (1)).class)\nputs(((begin\n(1 && \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The '&&' statement evaluates to the last condition if all are true",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates the full set of chained conditions during assignment",
+    "line": 28,
+    "source": "x, y = nil\nx = 1 && y = 2\nputs(((begin\nx\nend) == (2)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement evaluates the full set of chained conditions during assignment",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The '&&' statement / treats empty expressions as nil",
+    "line": 35,
+    "source": "puts(((begin\n(() && true)\nend) == (nil)).class)\nputs(((begin\n(true && ())\nend) == (nil)).class)\nputs(((begin\n(() && ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The '&&' statement treats empty expressions as nil",
+    "exampleLine": 35
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The 'and' statement / short-circuits evaluation at the first condition to be false",
+    "line": 44,
+    "source": "x = nil\ntrue and false and x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 44
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the first condition not to be true",
+    "line": 50,
+    "source": "value = nil\nputs(((begin\n(value and nil)\nend) == (nil)).class)\nputs(((begin\n(value and false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value and nil)\nend) == (false)).class)\nputs(((begin\n(value and false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" and 1 and nil and true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" and 1 and false and true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The 'and' statement evaluates to the first condition not to be true",
+    "exampleLine": 50
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the last condition if all are true",
+    "line": 62,
+    "source": "puts(((begin\n(\"yes\" and 1)\nend) == (1)).class)\nputs(((begin\n(1 and \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The 'and' statement evaluates to the last condition if all are true",
+    "exampleLine": 62
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The 'and' statement / when used in assignment, evaluates and assigns expressions individually",
+    "line": 67,
+    "source": "x, y = nil\nx = 1 and y = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement when used in assignment, evaluates and assigns expressions individually",
+    "exampleLine": 67
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/and_spec.rb | The 'and' statement / treats empty expressions as nil",
+    "line": 74,
+    "source": "puts(((begin\n(() and true)\nend) == (nil)).class)\nputs(((begin\n(true and ())\nend) == (nil)).class)\nputs(((begin\n(() and ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The 'and' statement treats empty expressions as nil",
+    "exampleLine": 74
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / evaluates to true if any of its operands are true",
+    "line": 4,
+    "source": "if false || true || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluates to true if any of its operands are true",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / evaluated to false if all of its operands are false",
+    "line": 11,
+    "source": "if false || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluated to false if all of its operands are false",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / is evaluated before assignment operators",
+    "line": 18,
+    "source": "x = nil || true\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator is evaluated before assignment operators",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / has a lower precedence than the && operator",
+    "line": 23,
+    "source": "x = 1 || false && x = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a lower precedence than the && operator",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / treats empty expressions as nil",
+    "line": 28,
+    "source": "puts(((begin\n(() || true)\nend) == (true)).class)\nputs(((begin\n(() || false)\nend) == (false)).class)\nputs(((begin\n(true || ())\nend) == (true)).class)\nputs(((begin\n(false || ())\nend) == (nil)).class)\nputs(((begin\n(() || ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The || operator treats empty expressions as nil",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'break' in 'break true || false'",
+    "line": 36,
+    "source": "puts(((begin\n-> { break false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'break' in 'break true || false'",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'next' in 'next true || false'",
+    "line": 41,
+    "source": "puts(((begin\n-> { next false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'next' in 'next true || false'",
+    "exampleLine": 41
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'return' in 'return true || false'",
+    "line": 45,
+    "source": "puts(((begin\n-> { return false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'return' in 'return true || false'",
+    "exampleLine": 45
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / evaluates to true if any of its operands are true",
+    "line": 51,
+    "source": "x = nil\nif false or true\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator evaluates to true if any of its operands are true",
+    "exampleLine": 51
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / is evaluated after variables are assigned",
+    "line": 59,
+    "source": "x = nil or true\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator is evaluated after variables are assigned",
+    "exampleLine": 59
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than the || operator",
+    "line": 64,
+    "source": "x,y = nil\nx = true || false or y = 1\nputs(((begin\ny\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator has a lower precedence than the || operator",
+    "exampleLine": 64
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / treats empty expressions as nil",
+    "line": 70,
+    "source": "puts(((begin\n(() or true)\nend) == (true)).class)\nputs(((begin\n(() or false)\nend) == (false)).class)\nputs(((begin\n(true or ())\nend) == (true)).class)\nputs(((begin\n(false or ())\nend) == (nil)).class)\nputs(((begin\n(() or ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The or operator treats empty expressions as nil",
+    "exampleLine": 70
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'break' in 'break true or false'",
+    "line": 80,
+    "source": "break true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'break' in 'break true or false'",
+    "exampleLine": 78
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'next' in 'next true or false'",
+    "line": 84,
+    "source": "next true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'next' in 'next true or false'",
+    "exampleLine": 83
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'return' in 'return true or false'",
+    "line": 88,
+    "source": "return true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'return' in 'return true or false'",
+    "exampleLine": 87
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates body if expression is true",
+    "line": 21,
+    "source": "a = []\nif true\n      a << 123\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates body if expression is true",
+    "exampleLine": 21
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is false",
+    "line": 29,
+    "source": "a = []\nif false\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is false",
+    "exampleLine": 29
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is empty",
+    "line": 37,
+    "source": "a = []\nif ()\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is empty",
+    "exampleLine": 37
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / does not evaluate else-body if expression is true",
+    "line": 45,
+    "source": "a = []\nif true\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate else-body if expression is true",
+    "exampleLine": 45
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates only else-body if expression is false",
+    "line": 55,
+    "source": "a = []\nif false\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([456])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates only else-body if expression is false",
+    "exampleLine": 55
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true",
+    "line": 65,
+    "source": "puts(((begin\nif true\n      123\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true",
+    "exampleLine": 65
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns result of last statement in then-body if expression is true",
+    "line": 71,
+    "source": "puts(((begin\nif true\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of last statement in then-body if expression is true",
+    "exampleLine": 71
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true and else part is present",
+    "line": 79,
+    "source": "puts(((begin\nif true\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true and else part is present",
+    "exampleLine": 79
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns result of else-body evaluation if expression is false",
+    "line": 87,
+    "source": "puts(((begin\nif false\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of else-body evaluation if expression is false",
+    "exampleLine": 87
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty and expression is true",
+    "line": 95,
+    "source": "puts(((begin\nif true\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty and expression is true",
+    "exampleLine": 95
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is present",
+    "line": 100,
+    "source": "puts(((begin\nif true\n    else\n      456\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is present",
+    "exampleLine": 100
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is empty",
+    "line": 107,
+    "source": "puts(((begin\nif true\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is empty",
+    "exampleLine": 107
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty and expression is false",
+    "line": 113,
+    "source": "puts(((begin\nif false\n      123\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty and expression is false",
+    "exampleLine": 113
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty, expression is false and then-body is empty",
+    "line": 120,
+    "source": "puts(((begin\nif false\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty, expression is false and then-body is empty",
+    "exampleLine": 120
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / considers an expression with nil result as false",
+    "line": 126,
+    "source": "puts(((begin\nif nil\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers an expression with nil result as false",
+    "exampleLine": 126
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / considers a zero integer in expression result as true",
+    "line": 142,
+    "source": "puts(((begin\nif 0\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers a zero integer in expression result as true",
+    "exampleLine": 142
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / allows starting else-body on the same line",
+    "line": 150,
+    "source": "puts(((begin\nif false\n      123\n    else 456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression allows starting else-body on the same line",
+    "exampleLine": 150
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates subsequent elsif statements and execute body of first matching",
+    "line": 157,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif true\n      345\n    elsif true\n      456\n    end\nend) == (345)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates subsequent elsif statements and execute body of first matching",
+    "exampleLine": 157
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body if no if/elsif statements match",
+    "line": 169,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif false\n      345\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates else-body if no if/elsif statements match",
+    "exampleLine": 169
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / allows 'then' after expression when then-body is on the next line",
+    "line": 181,
+    "source": "puts(((begin\nif true then\n      123\n    end\nend) == (123)).class)\nputs(((begin\nif true then ; 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows 'then' after expression when then-body is on the next line",
+    "exampleLine": 181
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / allows then-body on the same line separated with 'then'",
+    "line": 189,
+    "source": "puts(((begin\nif true then 123\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows then-body on the same line separated with 'then'",
+    "exampleLine": 189
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body on the same line separated with 'then' and expression is false",
+    "line": 196,
+    "source": "puts(((begin\nif false then 123\n    end\nend) == (nil)).class)\nputs(((begin\nif false then 123; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body on the same line separated with 'then' and expression is false",
+    "exampleLine": 196
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then' is empty and expression is true",
+    "line": 203,
+    "source": "puts(((begin\nif true then\n    end\nend) == (nil)).class)\nputs(((begin\nif true then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then' is empty and expression is true",
+    "exampleLine": 203
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then', expression is false and no else part",
+    "line": 210,
+    "source": "puts(((begin\nif false then\n    end\nend) == (nil)).class)\nputs(((begin\nif false then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then', expression is false and no else part",
+    "exampleLine": 210
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "line": 217,
+    "source": "puts(((begin\nif true then 123\n    else 456\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; else 456; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "exampleLine": 217
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body when then-body separated by 'then' and expression is false",
+    "line": 225,
+    "source": "puts(((begin\nif false then 123\n    else 456\n    end\nend) == (456)).class)\nputs(((begin\nif false then 123; else 456; end\nend) == (456)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates else-body when then-body separated by 'then' and expression is false",
+    "exampleLine": 225
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / evaluates statement if expression is true",
+    "line": 355,
+    "source": "a = []\na << 123 if true\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates statement if expression is true",
+    "exampleLine": 355
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / does not evaluate statement if expression is false",
+    "line": 361,
+    "source": "a = []\na << 123 if false\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form does not evaluate statement if expression is false",
+    "exampleLine": 361
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / returns result of expression if value is true",
+    "line": 367,
+    "source": "puts(((begin\n(123 if true)\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns result of expression if value is true",
+    "exampleLine": 367
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / returns nil if expression is false",
+    "line": 371,
+    "source": "puts(((begin\n(123 if false)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns nil if expression is false",
+    "exampleLine": 371
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / considers a nil expression as false",
+    "line": 375,
+    "source": "puts(((begin\n(123 if nil)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form considers a nil expression as false",
+    "exampleLine": 375
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / evaluates then-body in containing scope",
+    "line": 383,
+    "source": "a = 123\nif true\n      b = a+1\n    end\nputs(((begin\nb\nend) == (124)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates then-body in containing scope",
+    "exampleLine": 383
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / evaluates else-body in containing scope",
+    "line": 391,
+    "source": "a = 123\nif false\n      b = a+1\n    else\n      b = a+2\n    end\nputs(((begin\nb\nend) == (125)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates else-body in containing scope",
+    "exampleLine": 391
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/if_spec.rb | The postfix if form / evaluates elsif-body in containing scope",
+    "line": 401,
+    "source": "a = 123\nif false\n      b = a+1\n    elsif false\n      b = a+2\n    elsif true\n      b = a+3\n    else\n      b = a+4\n    end\nputs(((begin\nb\nend) == (126)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates elsif-body in containing scope",
+    "exampleLine": 401
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the unless body when the expression is false",
+    "line": 4,
+    "source": "unless false\n      a = true\n    else\n      a = false\n    end\nputs(((begin\na\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the unless body when the expression is false",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / returns the last statement in the body",
+    "line": 14,
+    "source": "puts(((begin\nunless false\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression returns the last statement in the body",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the else body when the expression is true",
+    "line": 22,
+    "source": "puts(((begin\nunless true\n      'foo'\n    else\n      'bar'\n    end\nend) == ('bar')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the else body when the expression is true",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / takes an optional then after the expression",
+    "line": 30,
+    "source": "puts(((begin\nunless false then\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression takes an optional then after the expression",
+    "exampleLine": 30
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / does not return a value when the expression is true",
+    "line": 36,
+    "source": "puts(((begin\nunless true; end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression does not return a value when the expression is true",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/unless_spec.rb | The unless expression / allows expression and body to be on one line (using 'then')",
+    "line": 40,
+    "source": "puts(((begin\nunless false then 'foo'; else 'bar'; end\nend) == ('foo')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression allows expression and body to be on one line (using 'then')",
+    "exampleLine": 40
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / negates a `true' value",
+    "line": 4,
+    "source": "puts(((begin\n(not true)\nend) == (false)).class)\nputs(((begin\n(not 'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `true' value",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / negates a `false' value",
+    "line": 9,
+    "source": "puts(((begin\n(not false)\nend) == (true)).class)\nputs(((begin\n(not nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `false' value",
+    "exampleLine": 9
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / accepts an argument",
+    "line": 14,
+    "source": "puts(((begin\nnot(true)\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword accepts an argument",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / returns false if the argument is true",
+    "line": 18,
+    "source": "puts(((begin\n(not(true))\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns false if the argument is true",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is false",
+    "line": 22,
+    "source": "puts(((begin\n(not(false))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is false",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is nil",
+    "line": 26,
+    "source": "puts(((begin\n(not(nil))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is nil",
+    "exampleLine": 26
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `true' value",
+    "line": 32,
+    "source": "puts(((begin\n(!true)\nend) == (false)).class)\nputs(((begin\n(!'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `true' value",
+    "exampleLine": 32
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `false' value",
+    "line": 37,
+    "source": "puts(((begin\n(!false)\nend) == (true)).class)\nputs(((begin\n(!nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `false' value",
+    "exampleLine": 37
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a truthful object into `true'",
+    "line": 42,
+    "source": "puts(((begin\n(!!true)\nend) == (true)).class)\nputs(((begin\n(!!'true')\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a truthful object into `true'",
+    "exampleLine": 42
+  },
+  {
+    "version": "3.3.14",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a not truthful object into `false'",
+    "line": 47,
+    "source": "puts(((begin\n(!!false)\nend) == (false)).class)\nputs(((begin\n(!!nil)\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a not truthful object into `false'",
+    "exampleLine": 47
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / returns self divided by the given argument",
+    "line": 8,
+    "source": "puts(((begin\n(2 / 2)\nend) == (1)).class)\nputs(((begin\n(3 / 2)\nend) == (1)).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum returns self divided by the given argument",
+    "exampleLine": 8
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / supports dividing negative numbers",
+    "line": 13,
+    "source": "puts(((begin\n(-1 / 10)\nend) == (-1)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#/ fixnum supports dividing negative numbers",
+    "exampleLine": 13
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "line": 24,
+    "source": "1 / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ fixnum raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "line": 27,
+    "source": "puts(((begin\n(1 / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(-1 / 0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "exampleLine": 27
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / returns self divided by other",
+    "line": 49,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(@bignum / 4)\nend) == (4611686018427387926)).class)\nputs(((begin\n(@bignum / bignum_value(2))\nend) == (1)).class)\nputs(((begin\n(-(10**50) / -(10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((10**50) / (10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((-10**50) / (10**40 + 1))\nend) == (-10000000000)).class)\nputs(((begin\n((10**50) / -(10**40 + 1))\nend) == (-10000000000)).class)",
+    "checks": 6,
+    "exampleDescription": "Integer#/ bignum returns self divided by other",
+    "exampleLine": 49
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "line": 74,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(bignum_value / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(bignum_value / -0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ bignum does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "exampleLine": 74
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / raises a ZeroDivisionError if other is zero and not a Float",
+    "line": 80,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\n@bignum / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ bignum raises a ZeroDivisionError if other is zero and not a Float",
+    "exampleLine": 79
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Fixnum when it is an even number",
+    "line": 5,
+    "source": "puts(((begin\n(-2).even?\nend) == (true)).class)\nputs(((begin\n(-1).even?\nend) == (false)).class)\nputs(((begin\n0.even?\nend) == (true)).class)\nputs(((begin\n1.even?\nend) == (false)).class)\nputs(((begin\n2.even?\nend) == (true)).class)",
+    "checks": 5,
+    "exampleDescription": "Integer#even? fixnum returns true for a Fixnum when it is an even number",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Bignum when it is an even number",
+    "line": 14,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\nbignum_value(0).even?\nend) == (true)).class)\nputs(((begin\nbignum_value(1).even?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(0)).even?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(1)).even?\nend) == (false)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#even? fixnum returns true for a Bignum when it is an even number",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and positive",
+    "line": 24,
+    "source": "puts(((begin\n(10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and positive",
+    "exampleLine": 24
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and negative",
+    "line": 28,
+    "source": "puts(((begin\n(-10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and negative",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and positive",
+    "line": 32,
+    "source": "puts(((begin\n(9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and positive",
+    "exampleLine": 32
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and negative",
+    "line": 36,
+    "source": "puts(((begin\n(-9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and negative",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / fixnum / returns true when self is an odd number",
+    "line": 5,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\n(-2).odd?\nend) == (false)).class)\nputs(((begin\n(-1).odd?\nend) == (true)).class)\nputs(((begin\n0.odd?\nend) == (false)).class)\nputs(((begin\n1.odd?\nend) == (true)).class)\nputs(((begin\n2.odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(0).odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(1).odd?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(0)).odd?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(1)).odd?\nend) == (true)).class)",
+    "checks": 9,
+    "exampleDescription": "Integer#odd? fixnum returns true when self is an odd number",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and positive",
+    "line": 22,
+    "source": "puts(((begin\n(987279**19).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and positive",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and negative",
+    "line": 26,
+    "source": "puts(((begin\n(-9873389**97).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and negative",
+    "exampleLine": 26
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and positive",
+    "line": 30,
+    "source": "puts(((begin\n(10000000**10).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and positive",
+    "exampleLine": 30
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and negative",
+    "line": 34,
+    "source": "puts(((begin\n(-1000000**100).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and negative",
+    "exampleLine": 34
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / returns modulo of self raised to the given power",
+    "line": 11,
+    "source": "puts(((begin\n2.pow(5, 12)\nend) == (8)).class)\nputs(((begin\n2.pow(6, 13)\nend) == (12)).class)\nputs(((begin\n2.pow(7, 14)\nend) == (2)).class)\nputs(((begin\n2.pow(8, 15)\nend) == (1)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed returns modulo of self raised to the given power",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / works well with bignums",
+    "line": 18,
+    "source": "puts(((begin\n2.pow(61, 5843009213693951)\nend) == (3697379018277258)).class)\nputs(((begin\n2.pow(62, 5843009213693952)\nend) == (1551748822859776)).class)\nputs(((begin\n2.pow(63, 5843009213693953)\nend) == (3103497645717974)).class)\nputs(((begin\n2.pow(64, 5843009213693954)\nend) == (363986077738838)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed works well with bignums",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / handles sign like #divmod does",
+    "line": 25,
+    "source": "puts(((begin\n2.pow(5,  12)\nend) == (8)).class)\nputs(((begin\n2.pow(5, -12)\nend) == (-4)).class)\nputs(((begin\n-2.pow(5,  12)\nend) == (4)).class)\nputs(((begin\n-2.pow(5, -12)\nend) == (-8)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed handles sign like #divmod does",
+    "exampleLine": 25
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 1)",
+    "line": 38,
+    "source": "2.pow(5, \"12\")",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 2)",
+    "line": 39,
+    "source": "2.pow(5, [])",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 2
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 3)",
+    "line": 40,
+    "source": "2.pow(5, nil)",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 3
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a ZeroDivisionError when the given argument is 0",
+    "line": 44,
+    "source": "2.pow(5, 0)",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a ZeroDivisionError when the given argument is 0",
+    "exampleLine": 43
+  },
+  {
+    "version": "3.3.14",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a RangeError when the first argument is negative and the second argument is present",
+    "line": 48,
+    "source": "2.pow(-5, 1)",
+    "checks": 0,
+    "errorClass": "RangeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a RangeError when the first argument is negative and the second argument is present",
+    "exampleLine": 47
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\\n\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string with wrong padding",
+    "line": 14,
+    "source": "puts(((begin\nBase64.decode64(\"XU2VuZCByZWluZm9yY2VtZW50cw===\")\nend) == (\"]M\\x95\\xB9\\x90\\x81\\xC9\\x95\\xA5\\xB9\\x99\\xBD\\xC9\\x8D\\x95\\xB5\\x95\\xB9\\xD1\\xCC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string with wrong padding",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string that contains an invalid character",
+    "line": 18,
+    "source": "puts(((begin\nBase64.decode64(\"%3D\")\nend) == (\"\\xDC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string that contains an invalid character",
+    "exampleLine": 18,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns a binary encoded string",
+    "line": 22,
+    "source": "puts(((begin\nBase64.decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns a binary encoded string",
+    "exampleLine": 22,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / decodes without padding suffix ==",
+    "line": 26,
+    "source": "puts(((begin\nBase64.decode64(\"eyJrZXkiOnsibiI6InR0dCJ9fQ\")\nend) == (\"{\\\"key\\\":{\\\"n\\\":\\\"ttt\\\"}}\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 decodes without padding suffix ==",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4g\\nUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string (example 2)",
+    "line": 11,
+    "source": "puts(((begin\nBase64.encode64('Send reinforcements')\nend) == (\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 2
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 15,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 15,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns a US_ASCII encoded string",
+    "line": 20,
+    "source": "puts(((begin\nBase64.encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns a US_ASCII encoded string",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.strict_decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains CR",
+    "line": 15,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\r\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains CR",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains LF",
+    "line": 21,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains LF",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string has wrong padding",
+    "line": 27,
+    "source": "Base64.strict_decode64(\"=U2VuZCByZWluZm9yY2VtZW50cw==\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string has wrong padding",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains an invalid character",
+    "line": 33,
+    "source": "Base64.strict_decode64(\"%3D\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains an invalid character",
+    "exampleLine": 32,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns a binary encoded string",
+    "line": 38,
+    "source": "puts(((begin\nBase64.strict_decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns a binary encoded string",
+    "exampleLine": 38,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 11,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns a US_ASCII encoded string",
+    "line": 16,
+    "source": "puts(((begin\nBase64.strict_encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns a US_ASCII encoded string",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "decoded = Base64.urlsafe_decode64(\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")\nputs(((begin\ndecoded\nend) == ('Where am I? Who am I? Am I? I?')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "decoded = Base64.urlsafe_decode64('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')\nputs(((begin\ndecoded\nend) == ('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / does not require padding",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_decode64(\"MQ\")\nend) == (\"1\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 does not require padding",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "encoded = Base64.urlsafe_encode64('Where am I? Who am I? Am I? I?')\nputs(((begin\nencoded\nend) == (\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "encoded = Base64.urlsafe_encode64('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')\nputs(((begin\nencoded\nend) == ('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.3.14",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / makes padding optional",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_encode64(\"1\", padding: false)\nend) == (\"MQ\")).class)\nputs(((begin\nBase64.urlsafe_encode64(\"1\")\nend) == (\"MQ==\")).class)",
+    "checks": 2,
+    "exampleDescription": "Base64#urlsafe_encode64 makes padding optional",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The '&&' statement / short-circuits evaluation at the first condition to be false",
+    "line": 5,
+    "source": "x = nil\ntrue && false && x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the first condition not to be true",
+    "line": 11,
+    "source": "value = nil\nputs(((begin\n(value && nil)\nend) == (nil)).class)\nputs(((begin\n(value && false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value && nil)\nend) == (false)).class)\nputs(((begin\n(value && false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" && 1 && nil && true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" && 1 && false && true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The '&&' statement evaluates to the first condition not to be true",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the last condition if all are true",
+    "line": 23,
+    "source": "puts(((begin\n(\"yes\" && 1)\nend) == (1)).class)\nputs(((begin\n(1 && \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The '&&' statement evaluates to the last condition if all are true",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates the full set of chained conditions during assignment",
+    "line": 28,
+    "source": "x, y = nil\nx = 1 && y = 2\nputs(((begin\nx\nend) == (2)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement evaluates the full set of chained conditions during assignment",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The '&&' statement / treats empty expressions as nil",
+    "line": 35,
+    "source": "puts(((begin\n(() && true)\nend) == (nil)).class)\nputs(((begin\n(true && ())\nend) == (nil)).class)\nputs(((begin\n(() && ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The '&&' statement treats empty expressions as nil",
+    "exampleLine": 35
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The 'and' statement / short-circuits evaluation at the first condition to be false",
+    "line": 44,
+    "source": "x = nil\ntrue and false and x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 44
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the first condition not to be true",
+    "line": 50,
+    "source": "value = nil\nputs(((begin\n(value and nil)\nend) == (nil)).class)\nputs(((begin\n(value and false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value and nil)\nend) == (false)).class)\nputs(((begin\n(value and false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" and 1 and nil and true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" and 1 and false and true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The 'and' statement evaluates to the first condition not to be true",
+    "exampleLine": 50
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the last condition if all are true",
+    "line": 62,
+    "source": "puts(((begin\n(\"yes\" and 1)\nend) == (1)).class)\nputs(((begin\n(1 and \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The 'and' statement evaluates to the last condition if all are true",
+    "exampleLine": 62
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The 'and' statement / when used in assignment, evaluates and assigns expressions individually",
+    "line": 67,
+    "source": "x, y = nil\nx = 1 and y = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement when used in assignment, evaluates and assigns expressions individually",
+    "exampleLine": 67
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/and_spec.rb | The 'and' statement / treats empty expressions as nil",
+    "line": 74,
+    "source": "puts(((begin\n(() and true)\nend) == (nil)).class)\nputs(((begin\n(true and ())\nend) == (nil)).class)\nputs(((begin\n(() and ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The 'and' statement treats empty expressions as nil",
+    "exampleLine": 74
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / evaluates to true if any of its operands are true",
+    "line": 4,
+    "source": "if false || true || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluates to true if any of its operands are true",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / evaluated to false if all of its operands are false",
+    "line": 11,
+    "source": "if false || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluated to false if all of its operands are false",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / is evaluated before assignment operators",
+    "line": 18,
+    "source": "x = nil || true\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator is evaluated before assignment operators",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / has a lower precedence than the && operator",
+    "line": 23,
+    "source": "x = 1 || false && x = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a lower precedence than the && operator",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / treats empty expressions as nil",
+    "line": 28,
+    "source": "puts(((begin\n(() || true)\nend) == (true)).class)\nputs(((begin\n(() || false)\nend) == (false)).class)\nputs(((begin\n(true || ())\nend) == (true)).class)\nputs(((begin\n(false || ())\nend) == (nil)).class)\nputs(((begin\n(() || ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The || operator treats empty expressions as nil",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'break' in 'break true || false'",
+    "line": 36,
+    "source": "puts(((begin\n-> { break false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'break' in 'break true || false'",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'next' in 'next true || false'",
+    "line": 41,
+    "source": "puts(((begin\n-> { next false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'next' in 'next true || false'",
+    "exampleLine": 41
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'return' in 'return true || false'",
+    "line": 45,
+    "source": "puts(((begin\n-> { return false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'return' in 'return true || false'",
+    "exampleLine": 45
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / evaluates to true if any of its operands are true",
+    "line": 51,
+    "source": "x = nil\nif false or true\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator evaluates to true if any of its operands are true",
+    "exampleLine": 51
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / is evaluated after variables are assigned",
+    "line": 59,
+    "source": "x = nil or true\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator is evaluated after variables are assigned",
+    "exampleLine": 59
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than the || operator",
+    "line": 64,
+    "source": "x,y = nil\nx = true || false or y = 1\nputs(((begin\ny\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator has a lower precedence than the || operator",
+    "exampleLine": 64
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / treats empty expressions as nil",
+    "line": 70,
+    "source": "puts(((begin\n(() or true)\nend) == (true)).class)\nputs(((begin\n(() or false)\nend) == (false)).class)\nputs(((begin\n(true or ())\nend) == (true)).class)\nputs(((begin\n(false or ())\nend) == (nil)).class)\nputs(((begin\n(() or ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The or operator treats empty expressions as nil",
+    "exampleLine": 70
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'break' in 'break true or false'",
+    "line": 80,
+    "source": "break true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'break' in 'break true or false'",
+    "exampleLine": 78
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'next' in 'next true or false'",
+    "line": 84,
+    "source": "next true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'next' in 'next true or false'",
+    "exampleLine": 83
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'return' in 'return true or false'",
+    "line": 88,
+    "source": "return true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'return' in 'return true or false'",
+    "exampleLine": 87
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates body if expression is true",
+    "line": 21,
+    "source": "a = []\nif true\n      a << 123\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates body if expression is true",
+    "exampleLine": 21
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is false",
+    "line": 29,
+    "source": "a = []\nif false\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is false",
+    "exampleLine": 29
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is empty",
+    "line": 37,
+    "source": "a = []\nif ()\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is empty",
+    "exampleLine": 37
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / does not evaluate else-body if expression is true",
+    "line": 45,
+    "source": "a = []\nif true\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate else-body if expression is true",
+    "exampleLine": 45
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates only else-body if expression is false",
+    "line": 55,
+    "source": "a = []\nif false\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([456])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates only else-body if expression is false",
+    "exampleLine": 55
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true",
+    "line": 65,
+    "source": "puts(((begin\nif true\n      123\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true",
+    "exampleLine": 65
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns result of last statement in then-body if expression is true",
+    "line": 71,
+    "source": "puts(((begin\nif true\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of last statement in then-body if expression is true",
+    "exampleLine": 71
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true and else part is present",
+    "line": 79,
+    "source": "puts(((begin\nif true\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true and else part is present",
+    "exampleLine": 79
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns result of else-body evaluation if expression is false",
+    "line": 87,
+    "source": "puts(((begin\nif false\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of else-body evaluation if expression is false",
+    "exampleLine": 87
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty and expression is true",
+    "line": 95,
+    "source": "puts(((begin\nif true\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty and expression is true",
+    "exampleLine": 95
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is present",
+    "line": 100,
+    "source": "puts(((begin\nif true\n    else\n      456\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is present",
+    "exampleLine": 100
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is empty",
+    "line": 107,
+    "source": "puts(((begin\nif true\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is empty",
+    "exampleLine": 107
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty and expression is false",
+    "line": 113,
+    "source": "puts(((begin\nif false\n      123\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty and expression is false",
+    "exampleLine": 113
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty, expression is false and then-body is empty",
+    "line": 120,
+    "source": "puts(((begin\nif false\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty, expression is false and then-body is empty",
+    "exampleLine": 120
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / considers an expression with nil result as false",
+    "line": 126,
+    "source": "puts(((begin\nif nil\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers an expression with nil result as false",
+    "exampleLine": 126
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / considers a zero integer in expression result as true",
+    "line": 142,
+    "source": "puts(((begin\nif 0\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers a zero integer in expression result as true",
+    "exampleLine": 142
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / allows starting else-body on the same line",
+    "line": 150,
+    "source": "puts(((begin\nif false\n      123\n    else 456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression allows starting else-body on the same line",
+    "exampleLine": 150
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates subsequent elsif statements and execute body of first matching",
+    "line": 157,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif true\n      345\n    elsif true\n      456\n    end\nend) == (345)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates subsequent elsif statements and execute body of first matching",
+    "exampleLine": 157
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body if no if/elsif statements match",
+    "line": 169,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif false\n      345\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates else-body if no if/elsif statements match",
+    "exampleLine": 169
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / allows 'then' after expression when then-body is on the next line",
+    "line": 181,
+    "source": "puts(((begin\nif true then\n      123\n    end\nend) == (123)).class)\nputs(((begin\nif true then ; 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows 'then' after expression when then-body is on the next line",
+    "exampleLine": 181
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / allows then-body on the same line separated with 'then'",
+    "line": 189,
+    "source": "puts(((begin\nif true then 123\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows then-body on the same line separated with 'then'",
+    "exampleLine": 189
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body on the same line separated with 'then' and expression is false",
+    "line": 196,
+    "source": "puts(((begin\nif false then 123\n    end\nend) == (nil)).class)\nputs(((begin\nif false then 123; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body on the same line separated with 'then' and expression is false",
+    "exampleLine": 196
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then' is empty and expression is true",
+    "line": 203,
+    "source": "puts(((begin\nif true then\n    end\nend) == (nil)).class)\nputs(((begin\nif true then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then' is empty and expression is true",
+    "exampleLine": 203
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then', expression is false and no else part",
+    "line": 210,
+    "source": "puts(((begin\nif false then\n    end\nend) == (nil)).class)\nputs(((begin\nif false then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then', expression is false and no else part",
+    "exampleLine": 210
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "line": 217,
+    "source": "puts(((begin\nif true then 123\n    else 456\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; else 456; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "exampleLine": 217
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body when then-body separated by 'then' and expression is false",
+    "line": 225,
+    "source": "puts(((begin\nif false then 123\n    else 456\n    end\nend) == (456)).class)\nputs(((begin\nif false then 123; else 456; end\nend) == (456)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates else-body when then-body separated by 'then' and expression is false",
+    "exampleLine": 225
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / evaluates statement if expression is true",
+    "line": 365,
+    "source": "a = []\na << 123 if true\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates statement if expression is true",
+    "exampleLine": 365
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / does not evaluate statement if expression is false",
+    "line": 371,
+    "source": "a = []\na << 123 if false\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form does not evaluate statement if expression is false",
+    "exampleLine": 371
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / returns result of expression if value is true",
+    "line": 377,
+    "source": "puts(((begin\n(123 if true)\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns result of expression if value is true",
+    "exampleLine": 377
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / returns nil if expression is false",
+    "line": 381,
+    "source": "puts(((begin\n(123 if false)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns nil if expression is false",
+    "exampleLine": 381
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / considers a nil expression as false",
+    "line": 385,
+    "source": "puts(((begin\n(123 if nil)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form considers a nil expression as false",
+    "exampleLine": 385
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / evaluates then-body in containing scope",
+    "line": 393,
+    "source": "a = 123\nif true\n      b = a+1\n    end\nputs(((begin\nb\nend) == (124)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates then-body in containing scope",
+    "exampleLine": 393
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / evaluates else-body in containing scope",
+    "line": 401,
+    "source": "a = 123\nif false\n      b = a+1\n    else\n      b = a+2\n    end\nputs(((begin\nb\nend) == (125)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates else-body in containing scope",
+    "exampleLine": 401
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/if_spec.rb | The postfix if form / evaluates elsif-body in containing scope",
+    "line": 411,
+    "source": "a = 123\nif false\n      b = a+1\n    elsif false\n      b = a+2\n    elsif true\n      b = a+3\n    else\n      b = a+4\n    end\nputs(((begin\nb\nend) == (126)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates elsif-body in containing scope",
+    "exampleLine": 411
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the unless body when the expression is false",
+    "line": 4,
+    "source": "unless false\n      a = true\n    else\n      a = false\n    end\nputs(((begin\na\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the unless body when the expression is false",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / returns the last statement in the body",
+    "line": 14,
+    "source": "puts(((begin\nunless false\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression returns the last statement in the body",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the else body when the expression is true",
+    "line": 22,
+    "source": "puts(((begin\nunless true\n      'foo'\n    else\n      'bar'\n    end\nend) == ('bar')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the else body when the expression is true",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / takes an optional then after the expression",
+    "line": 30,
+    "source": "puts(((begin\nunless false then\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression takes an optional then after the expression",
+    "exampleLine": 30
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / does not return a value when the expression is true",
+    "line": 36,
+    "source": "puts(((begin\nunless true; end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression does not return a value when the expression is true",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/unless_spec.rb | The unless expression / allows expression and body to be on one line (using 'then')",
+    "line": 40,
+    "source": "puts(((begin\nunless false then 'foo'; else 'bar'; end\nend) == ('foo')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression allows expression and body to be on one line (using 'then')",
+    "exampleLine": 40
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / negates a `true' value",
+    "line": 4,
+    "source": "puts(((begin\n(not true)\nend) == (false)).class)\nputs(((begin\n(not 'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `true' value",
+    "exampleLine": 4
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / negates a `false' value",
+    "line": 9,
+    "source": "puts(((begin\n(not false)\nend) == (true)).class)\nputs(((begin\n(not nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `false' value",
+    "exampleLine": 9
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / accepts an argument",
+    "line": 14,
+    "source": "puts(((begin\nnot(true)\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword accepts an argument",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / returns false if the argument is true",
+    "line": 18,
+    "source": "puts(((begin\n(not(true))\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns false if the argument is true",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is false",
+    "line": 22,
+    "source": "puts(((begin\n(not(false))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is false",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is nil",
+    "line": 26,
+    "source": "puts(((begin\n(not(nil))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is nil",
+    "exampleLine": 26
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `true' value",
+    "line": 32,
+    "source": "puts(((begin\n(!true)\nend) == (false)).class)\nputs(((begin\n(!'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `true' value",
+    "exampleLine": 32
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `false' value",
+    "line": 37,
+    "source": "puts(((begin\n(!false)\nend) == (true)).class)\nputs(((begin\n(!nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `false' value",
+    "exampleLine": 37
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a truthful object into `true'",
+    "line": 42,
+    "source": "puts(((begin\n(!!true)\nend) == (true)).class)\nputs(((begin\n(!!'true')\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a truthful object into `true'",
+    "exampleLine": 42
+  },
+  {
+    "version": "3.4.13",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a not truthful object into `false'",
+    "line": 47,
+    "source": "puts(((begin\n(!!false)\nend) == (false)).class)\nputs(((begin\n(!!nil)\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a not truthful object into `false'",
+    "exampleLine": 47
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / returns self divided by the given argument",
+    "line": 8,
+    "source": "puts(((begin\n(2 / 2)\nend) == (1)).class)\nputs(((begin\n(3 / 2)\nend) == (1)).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum returns self divided by the given argument",
+    "exampleLine": 8
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / supports dividing negative numbers",
+    "line": 13,
+    "source": "puts(((begin\n(-1 / 10)\nend) == (-1)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#/ fixnum supports dividing negative numbers",
+    "exampleLine": 13
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "line": 24,
+    "source": "1 / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ fixnum raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "exampleLine": 23
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "line": 27,
+    "source": "puts(((begin\n(1 / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(-1 / 0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "exampleLine": 27
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / returns self divided by other",
+    "line": 49,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(@bignum / 4)\nend) == (4611686018427387926)).class)\nputs(((begin\n(@bignum / bignum_value(2))\nend) == (1)).class)\nputs(((begin\n(-(10**50) / -(10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((10**50) / (10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((-10**50) / (10**40 + 1))\nend) == (-10000000000)).class)\nputs(((begin\n((10**50) / -(10**40 + 1))\nend) == (-10000000000)).class)",
+    "checks": 6,
+    "exampleDescription": "Integer#/ bignum returns self divided by other",
+    "exampleLine": 49
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "line": 74,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(bignum_value / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(bignum_value / -0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ bignum does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "exampleLine": 74
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / raises a ZeroDivisionError if other is zero and not a Float",
+    "line": 80,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\n@bignum / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ bignum raises a ZeroDivisionError if other is zero and not a Float",
+    "exampleLine": 79
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Fixnum when it is an even number",
+    "line": 5,
+    "source": "puts(((begin\n(-2).even?\nend) == (true)).class)\nputs(((begin\n(-1).even?\nend) == (false)).class)\nputs(((begin\n0.even?\nend) == (true)).class)\nputs(((begin\n1.even?\nend) == (false)).class)\nputs(((begin\n2.even?\nend) == (true)).class)",
+    "checks": 5,
+    "exampleDescription": "Integer#even? fixnum returns true for a Fixnum when it is an even number",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Bignum when it is an even number",
+    "line": 14,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\nbignum_value(0).even?\nend) == (true)).class)\nputs(((begin\nbignum_value(1).even?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(0)).even?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(1)).even?\nend) == (false)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#even? fixnum returns true for a Bignum when it is an even number",
+    "exampleLine": 14
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and positive",
+    "line": 24,
+    "source": "puts(((begin\n(10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and positive",
+    "exampleLine": 24
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and negative",
+    "line": 28,
+    "source": "puts(((begin\n(-10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and negative",
+    "exampleLine": 28
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and positive",
+    "line": 32,
+    "source": "puts(((begin\n(9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and positive",
+    "exampleLine": 32
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and negative",
+    "line": 36,
+    "source": "puts(((begin\n(-9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and negative",
+    "exampleLine": 36
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / fixnum / returns true when self is an odd number",
+    "line": 5,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\n(-2).odd?\nend) == (false)).class)\nputs(((begin\n(-1).odd?\nend) == (true)).class)\nputs(((begin\n0.odd?\nend) == (false)).class)\nputs(((begin\n1.odd?\nend) == (true)).class)\nputs(((begin\n2.odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(0).odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(1).odd?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(0)).odd?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(1)).odd?\nend) == (true)).class)",
+    "checks": 9,
+    "exampleDescription": "Integer#odd? fixnum returns true when self is an odd number",
+    "exampleLine": 5
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and positive",
+    "line": 22,
+    "source": "puts(((begin\n(987279**19).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and positive",
+    "exampleLine": 22
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and negative",
+    "line": 26,
+    "source": "puts(((begin\n(-9873389**97).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and negative",
+    "exampleLine": 26
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and positive",
+    "line": 30,
+    "source": "puts(((begin\n(10000000**10).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and positive",
+    "exampleLine": 30
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and negative",
+    "line": 34,
+    "source": "puts(((begin\n(-1000000**100).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and negative",
+    "exampleLine": 34
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / returns modulo of self raised to the given power",
+    "line": 11,
+    "source": "puts(((begin\n2.pow(5, 12)\nend) == (8)).class)\nputs(((begin\n2.pow(6, 13)\nend) == (12)).class)\nputs(((begin\n2.pow(7, 14)\nend) == (2)).class)\nputs(((begin\n2.pow(8, 15)\nend) == (1)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed returns modulo of self raised to the given power",
+    "exampleLine": 11
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / works well with bignums",
+    "line": 18,
+    "source": "puts(((begin\n2.pow(61, 5843009213693951)\nend) == (3697379018277258)).class)\nputs(((begin\n2.pow(62, 5843009213693952)\nend) == (1551748822859776)).class)\nputs(((begin\n2.pow(63, 5843009213693953)\nend) == (3103497645717974)).class)\nputs(((begin\n2.pow(64, 5843009213693954)\nend) == (363986077738838)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed works well with bignums",
+    "exampleLine": 18
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / handles sign like #divmod does",
+    "line": 25,
+    "source": "puts(((begin\n2.pow(5, 12)\nend) == (8)).class)\nputs(((begin\n2.pow(5, -12)\nend) == (-4)).class)\nputs(((begin\n-2.pow(5, 12)\nend) == (4)).class)\nputs(((begin\n-2.pow(5, -12)\nend) == (-8)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed handles sign like #divmod does",
+    "exampleLine": 25
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 1)",
+    "line": 38,
+    "source": "2.pow(5, \"12\")",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 2)",
+    "line": 39,
+    "source": "2.pow(5, [])",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 2
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 3)",
+    "line": 40,
+    "source": "2.pow(5, nil)",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 3
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a ZeroDivisionError when the given argument is 0",
+    "line": 44,
+    "source": "2.pow(5, 0)",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a ZeroDivisionError when the given argument is 0",
+    "exampleLine": 43
+  },
+  {
+    "version": "3.4.13",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a RangeError when the first argument is negative and the second argument is present",
+    "line": 48,
+    "source": "2.pow(-5, 1)",
+    "checks": 0,
+    "errorClass": "RangeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a RangeError when the first argument is negative and the second argument is present",
+    "exampleLine": 47
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\\n\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string with wrong padding",
+    "line": 14,
+    "source": "puts(((begin\nBase64.decode64(\"XU2VuZCByZWluZm9yY2VtZW50cw===\")\nend) == (\"]M\\x95\\xB9\\x90\\x81\\xC9\\x95\\xA5\\xB9\\x99\\xBD\\xC9\\x8D\\x95\\xB5\\x95\\xB9\\xD1\\xCC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string with wrong padding",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string that contains an invalid character",
+    "line": 18,
+    "source": "puts(((begin\nBase64.decode64(\"%3D\")\nend) == (\"\\xDC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string that contains an invalid character",
+    "exampleLine": 18,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns a binary encoded string",
+    "line": 22,
+    "source": "puts(((begin\nBase64.decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns a binary encoded string",
+    "exampleLine": 22,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / decodes without padding suffix ==",
+    "line": 26,
+    "source": "puts(((begin\nBase64.decode64(\"eyJrZXkiOnsibiI6InR0dCJ9fQ\")\nend) == (\"{\\\"key\\\":{\\\"n\\\":\\\"ttt\\\"}}\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 decodes without padding suffix ==",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4g\\nUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string (example 2)",
+    "line": 11,
+    "source": "puts(((begin\nBase64.encode64('Send reinforcements')\nend) == (\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 2
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 15,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 15,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns a US_ASCII encoded string",
+    "line": 20,
+    "source": "puts(((begin\nBase64.encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns a US_ASCII encoded string",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.strict_decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains CR",
+    "line": 15,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\r\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains CR",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains LF",
+    "line": 21,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains LF",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string has wrong padding",
+    "line": 27,
+    "source": "Base64.strict_decode64(\"=U2VuZCByZWluZm9yY2VtZW50cw==\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string has wrong padding",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains an invalid character",
+    "line": 33,
+    "source": "Base64.strict_decode64(\"%3D\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains an invalid character",
+    "exampleLine": 32,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns a binary encoded string",
+    "line": 38,
+    "source": "puts(((begin\nBase64.strict_decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns a binary encoded string",
+    "exampleLine": 38,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 11,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns a US_ASCII encoded string",
+    "line": 16,
+    "source": "puts(((begin\nBase64.strict_encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns a US_ASCII encoded string",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "decoded = Base64.urlsafe_decode64(\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")\nputs(((begin\ndecoded\nend) == ('Where am I? Who am I? Am I? I?')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "decoded = Base64.urlsafe_decode64('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')\nputs(((begin\ndecoded\nend) == ('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / does not require padding",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_decode64(\"MQ\")\nend) == (\"1\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 does not require padding",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "encoded = Base64.urlsafe_encode64('Where am I? Who am I? Am I? I?')\nputs(((begin\nencoded\nend) == (\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "encoded = Base64.urlsafe_encode64('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')\nputs(((begin\nencoded\nend) == ('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "3.4.13",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / makes padding optional",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_encode64(\"1\", padding: false)\nend) == (\"MQ\")).class)\nputs(((begin\nBase64.urlsafe_encode64(\"1\")\nend) == (\"MQ==\")).class)",
+    "checks": 2,
+    "exampleDescription": "Base64#urlsafe_encode64 makes padding optional",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The '&&' statement / short-circuits evaluation at the first condition to be false",
+    "line": 5,
+    "source": "x = nil\ntrue && false && x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 5
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the first condition not to be true",
+    "line": 11,
+    "source": "value = nil\nputs(((begin\n(value && nil)\nend) == (nil)).class)\nputs(((begin\n(value && false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value && nil)\nend) == (false)).class)\nputs(((begin\n(value && false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" && 1 && nil && true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" && 1 && false && true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The '&&' statement evaluates to the first condition not to be true",
+    "exampleLine": 11
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates to the last condition if all are true",
+    "line": 23,
+    "source": "puts(((begin\n(\"yes\" && 1)\nend) == (1)).class)\nputs(((begin\n(1 && \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The '&&' statement evaluates to the last condition if all are true",
+    "exampleLine": 23
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The '&&' statement / evaluates the full set of chained conditions during assignment",
+    "line": 28,
+    "source": "x, y = nil\nx = 1 && y = 2\nputs(((begin\nx\nend) == (2)).class)",
+    "checks": 1,
+    "exampleDescription": "The '&&' statement evaluates the full set of chained conditions during assignment",
+    "exampleLine": 28
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The '&&' statement / treats empty expressions as nil",
+    "line": 35,
+    "source": "puts(((begin\n(() && true)\nend) == (nil)).class)\nputs(((begin\n(true && ())\nend) == (nil)).class)\nputs(((begin\n(() && ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The '&&' statement treats empty expressions as nil",
+    "exampleLine": 35
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The 'and' statement / short-circuits evaluation at the first condition to be false",
+    "line": 44,
+    "source": "x = nil\ntrue and false and x = 1\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement short-circuits evaluation at the first condition to be false",
+    "exampleLine": 44
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the first condition not to be true",
+    "line": 50,
+    "source": "value = nil\nputs(((begin\n(value and nil)\nend) == (nil)).class)\nputs(((begin\n(value and false)\nend) == (nil)).class)\nvalue = false\nputs(((begin\n(value and nil)\nend) == (false)).class)\nputs(((begin\n(value and false)\nend) == (false)).class)\nputs(((begin\n(\"yes\" and 1 and nil and true)\nend) == (nil)).class)\nputs(((begin\n(\"yes\" and 1 and false and true)\nend) == (false)).class)",
+    "checks": 6,
+    "exampleDescription": "The 'and' statement evaluates to the first condition not to be true",
+    "exampleLine": 50
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The 'and' statement / evaluates to the last condition if all are true",
+    "line": 62,
+    "source": "puts(((begin\n(\"yes\" and 1)\nend) == (1)).class)\nputs(((begin\n(1 and \"yes\")\nend) == (\"yes\")).class)",
+    "checks": 2,
+    "exampleDescription": "The 'and' statement evaluates to the last condition if all are true",
+    "exampleLine": 62
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The 'and' statement / when used in assignment, evaluates and assigns expressions individually",
+    "line": 67,
+    "source": "x, y = nil\nx = 1 and y = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The 'and' statement when used in assignment, evaluates and assigns expressions individually",
+    "exampleLine": 67
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/and_spec.rb | The 'and' statement / treats empty expressions as nil",
+    "line": 74,
+    "source": "puts(((begin\n(() and true)\nend) == (nil)).class)\nputs(((begin\n(true and ())\nend) == (nil)).class)\nputs(((begin\n(() and ())\nend) == (nil)).class)",
+    "checks": 3,
+    "exampleDescription": "The 'and' statement treats empty expressions as nil",
+    "exampleLine": 74
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / evaluates to true if any of its operands are true",
+    "line": 4,
+    "source": "if false || true || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluates to true if any of its operands are true",
+    "exampleLine": 4
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / evaluated to false if all of its operands are false",
+    "line": 11,
+    "source": "if false || nil\n      x = true\n    end\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator evaluated to false if all of its operands are false",
+    "exampleLine": 11
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / is evaluated before assignment operators",
+    "line": 18,
+    "source": "x = nil || true\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator is evaluated before assignment operators",
+    "exampleLine": 18
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / has a lower precedence than the && operator",
+    "line": 23,
+    "source": "x = 1 || false && x = 2\nputs(((begin\nx\nend) == (1)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a lower precedence than the && operator",
+    "exampleLine": 23
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / treats empty expressions as nil",
+    "line": 28,
+    "source": "puts(((begin\n(() || true)\nend) == (true)).class)\nputs(((begin\n(() || false)\nend) == (false)).class)\nputs(((begin\n(true || ())\nend) == (true)).class)\nputs(((begin\n(false || ())\nend) == (nil)).class)\nputs(((begin\n(() || ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The || operator treats empty expressions as nil",
+    "exampleLine": 28
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'break' in 'break true || false'",
+    "line": 36,
+    "source": "puts(((begin\n-> { break false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'break' in 'break true || false'",
+    "exampleLine": 36
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'next' in 'next true || false'",
+    "line": 41,
+    "source": "puts(((begin\n-> { next false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'next' in 'next true || false'",
+    "exampleLine": 41
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The || operator / has a higher precedence than 'return' in 'return true || false'",
+    "line": 45,
+    "source": "puts(((begin\n-> { return false || true }.call\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The || operator has a higher precedence than 'return' in 'return true || false'",
+    "exampleLine": 45
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / evaluates to true if any of its operands are true",
+    "line": 51,
+    "source": "x = nil\nif false or true\n      x = true\n    end\nputs(((begin\nx\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator evaluates to true if any of its operands are true",
+    "exampleLine": 51
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / is evaluated after variables are assigned",
+    "line": 59,
+    "source": "x = nil or true\nputs(((begin\nx\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator is evaluated after variables are assigned",
+    "exampleLine": 59
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than the || operator",
+    "line": 64,
+    "source": "x,y = nil\nx = true || false or y = 1\nputs(((begin\ny\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The or operator has a lower precedence than the || operator",
+    "exampleLine": 64
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / treats empty expressions as nil",
+    "line": 70,
+    "source": "puts(((begin\n(() or true)\nend) == (true)).class)\nputs(((begin\n(() or false)\nend) == (false)).class)\nputs(((begin\n(true or ())\nend) == (true)).class)\nputs(((begin\n(false or ())\nend) == (nil)).class)\nputs(((begin\n(() or ())\nend) == (nil)).class)",
+    "checks": 5,
+    "exampleDescription": "The or operator treats empty expressions as nil",
+    "exampleLine": 70
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'break' in 'break true or false'",
+    "line": 80,
+    "source": "break true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'break' in 'break true or false'",
+    "exampleLine": 78
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'next' in 'next true or false'",
+    "line": 84,
+    "source": "next true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'next' in 'next true or false'",
+    "exampleLine": 83
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/or_spec.rb | The or operator / has a lower precedence than 'return' in 'return true or false'",
+    "line": 88,
+    "source": "return true or false",
+    "checks": 0,
+    "errorClass": "SyntaxError",
+    "errorPattern": "void value expression",
+    "exampleDescription": "The or operator has a lower precedence than 'return' in 'return true or false'",
+    "exampleLine": 87
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates body if expression is true",
+    "line": 21,
+    "source": "a = []\nif true\n      a << 123\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates body if expression is true",
+    "exampleLine": 21
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is false",
+    "line": 29,
+    "source": "a = []\nif false\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is false",
+    "exampleLine": 29
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / does not evaluate body if expression is empty",
+    "line": 37,
+    "source": "a = []\nif ()\n      a << 123\n    end\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate body if expression is empty",
+    "exampleLine": 37
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / does not evaluate else-body if expression is true",
+    "line": 45,
+    "source": "a = []\nif true\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression does not evaluate else-body if expression is true",
+    "exampleLine": 45
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates only else-body if expression is false",
+    "line": 55,
+    "source": "a = []\nif false\n      a << 123\n    else\n      a << 456\n    end\nputs(((begin\na\nend) == ([456])).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates only else-body if expression is false",
+    "exampleLine": 55
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true",
+    "line": 65,
+    "source": "puts(((begin\nif true\n      123\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true",
+    "exampleLine": 65
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns result of last statement in then-body if expression is true",
+    "line": 71,
+    "source": "puts(((begin\nif true\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of last statement in then-body if expression is true",
+    "exampleLine": 71
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns result of then-body evaluation if expression is true and else part is present",
+    "line": 79,
+    "source": "puts(((begin\nif true\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of then-body evaluation if expression is true and else part is present",
+    "exampleLine": 79
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns result of else-body evaluation if expression is false",
+    "line": 87,
+    "source": "puts(((begin\nif false\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns result of else-body evaluation if expression is false",
+    "exampleLine": 87
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty and expression is true",
+    "line": 95,
+    "source": "puts(((begin\nif true\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty and expression is true",
+    "exampleLine": 95
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is present",
+    "line": 100,
+    "source": "puts(((begin\nif true\n    else\n      456\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is present",
+    "exampleLine": 100
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil if then-body is empty, expression is true and else part is empty",
+    "line": 107,
+    "source": "puts(((begin\nif true\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if then-body is empty, expression is true and else part is empty",
+    "exampleLine": 107
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty and expression is false",
+    "line": 113,
+    "source": "puts(((begin\nif false\n      123\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty and expression is false",
+    "exampleLine": 113
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil if else-body is empty, expression is false and then-body is empty",
+    "line": 120,
+    "source": "puts(((begin\nif false\n    else\n    end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression returns nil if else-body is empty, expression is false and then-body is empty",
+    "exampleLine": 120
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / considers an expression with nil result as false",
+    "line": 126,
+    "source": "puts(((begin\nif nil\n      123\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers an expression with nil result as false",
+    "exampleLine": 126
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / considers a zero integer in expression result as true",
+    "line": 142,
+    "source": "puts(((begin\nif 0\n      123\n    else\n      456\n    end\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression considers a zero integer in expression result as true",
+    "exampleLine": 142
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / allows starting else-body on the same line",
+    "line": 150,
+    "source": "puts(((begin\nif false\n      123\n    else 456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression allows starting else-body on the same line",
+    "exampleLine": 150
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates subsequent elsif statements and execute body of first matching",
+    "line": 157,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif true\n      345\n    elsif true\n      456\n    end\nend) == (345)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates subsequent elsif statements and execute body of first matching",
+    "exampleLine": 157
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body if no if/elsif statements match",
+    "line": 169,
+    "source": "puts(((begin\nif false\n      123\n    elsif false\n      234\n    elsif false\n      345\n    else\n      456\n    end\nend) == (456)).class)",
+    "checks": 1,
+    "exampleDescription": "The if expression evaluates else-body if no if/elsif statements match",
+    "exampleLine": 169
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / allows 'then' after expression when then-body is on the next line",
+    "line": 181,
+    "source": "puts(((begin\nif true then\n      123\n    end\nend) == (123)).class)\nputs(((begin\nif true then ; 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows 'then' after expression when then-body is on the next line",
+    "exampleLine": 181
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / allows then-body on the same line separated with 'then'",
+    "line": 189,
+    "source": "puts(((begin\nif true then 123\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression allows then-body on the same line separated with 'then'",
+    "exampleLine": 189
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body on the same line separated with 'then' and expression is false",
+    "line": 196,
+    "source": "puts(((begin\nif false then 123\n    end\nend) == (nil)).class)\nputs(((begin\nif false then 123; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body on the same line separated with 'then' and expression is false",
+    "exampleLine": 196
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then' is empty and expression is true",
+    "line": 203,
+    "source": "puts(((begin\nif true then\n    end\nend) == (nil)).class)\nputs(((begin\nif true then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then' is empty and expression is true",
+    "exampleLine": 203
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / returns nil when then-body separated by 'then', expression is false and no else part",
+    "line": 210,
+    "source": "puts(((begin\nif false then\n    end\nend) == (nil)).class)\nputs(((begin\nif false then ; end\nend) == (nil)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression returns nil when then-body separated by 'then', expression is false and no else part",
+    "exampleLine": 210
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "line": 217,
+    "source": "puts(((begin\nif true then 123\n    else 456\n    end\nend) == (123)).class)\nputs(((begin\nif true then 123; else 456; end\nend) == (123)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates then-body when then-body separated by 'then', expression is true and else part is present",
+    "exampleLine": 217
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The if expression / evaluates else-body when then-body separated by 'then' and expression is false",
+    "line": 225,
+    "source": "puts(((begin\nif false then 123\n    else 456\n    end\nend) == (456)).class)\nputs(((begin\nif false then 123; else 456; end\nend) == (456)).class)",
+    "checks": 2,
+    "exampleDescription": "The if expression evaluates else-body when then-body separated by 'then' and expression is false",
+    "exampleLine": 225
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / evaluates statement if expression is true",
+    "line": 365,
+    "source": "a = []\na << 123 if true\nputs(((begin\na\nend) == ([123])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates statement if expression is true",
+    "exampleLine": 365
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / does not evaluate statement if expression is false",
+    "line": 371,
+    "source": "a = []\na << 123 if false\nputs(((begin\na\nend) == ([])).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form does not evaluate statement if expression is false",
+    "exampleLine": 371
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / returns result of expression if value is true",
+    "line": 377,
+    "source": "puts(((begin\n(123 if true)\nend) == (123)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns result of expression if value is true",
+    "exampleLine": 377
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / returns nil if expression is false",
+    "line": 381,
+    "source": "puts(((begin\n(123 if false)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form returns nil if expression is false",
+    "exampleLine": 381
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / considers a nil expression as false",
+    "line": 385,
+    "source": "puts(((begin\n(123 if nil)\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form considers a nil expression as false",
+    "exampleLine": 385
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / evaluates then-body in containing scope",
+    "line": 393,
+    "source": "a = 123\nif true\n      b = a+1\n    end\nputs(((begin\nb\nend) == (124)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates then-body in containing scope",
+    "exampleLine": 393
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / evaluates else-body in containing scope",
+    "line": 401,
+    "source": "a = 123\nif false\n      b = a+1\n    else\n      b = a+2\n    end\nputs(((begin\nb\nend) == (125)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates else-body in containing scope",
+    "exampleLine": 401
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/if_spec.rb | The postfix if form / evaluates elsif-body in containing scope",
+    "line": 411,
+    "source": "a = 123\nif false\n      b = a+1\n    elsif false\n      b = a+2\n    elsif true\n      b = a+3\n    else\n      b = a+4\n    end\nputs(((begin\nb\nend) == (126)).class)",
+    "checks": 1,
+    "exampleDescription": "The postfix if form evaluates elsif-body in containing scope",
+    "exampleLine": 411
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the unless body when the expression is false",
+    "line": 4,
+    "source": "unless false\n      a = true\n    else\n      a = false\n    end\nputs(((begin\na\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the unless body when the expression is false",
+    "exampleLine": 4
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / returns the last statement in the body",
+    "line": 14,
+    "source": "puts(((begin\nunless false\n      'foo'\n      'bar'\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression returns the last statement in the body",
+    "exampleLine": 14
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / evaluates the else body when the expression is true",
+    "line": 22,
+    "source": "puts(((begin\nunless true\n      'foo'\n    else\n      'bar'\n    end\nend) == ('bar')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression evaluates the else body when the expression is true",
+    "exampleLine": 22
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / takes an optional then after the expression",
+    "line": 30,
+    "source": "puts(((begin\nunless false then\n      'baz'\n    end\nend) == ('baz')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression takes an optional then after the expression",
+    "exampleLine": 30
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / does not return a value when the expression is true",
+    "line": 36,
+    "source": "puts(((begin\nunless true; end\nend) == (nil)).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression does not return a value when the expression is true",
+    "exampleLine": 36
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/unless_spec.rb | The unless expression / allows expression and body to be on one line (using 'then')",
+    "line": 40,
+    "source": "puts(((begin\nunless false then 'foo'; else 'bar'; end\nend) == ('foo')).class)",
+    "checks": 1,
+    "exampleDescription": "The unless expression allows expression and body to be on one line (using 'then')",
+    "exampleLine": 40
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / negates a `true' value",
+    "line": 4,
+    "source": "puts(((begin\n(not true)\nend) == (false)).class)\nputs(((begin\n(not 'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `true' value",
+    "exampleLine": 4
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / negates a `false' value",
+    "line": 9,
+    "source": "puts(((begin\n(not false)\nend) == (true)).class)\nputs(((begin\n(not nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The not keyword negates a `false' value",
+    "exampleLine": 9
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / accepts an argument",
+    "line": 14,
+    "source": "puts(((begin\nnot(true)\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword accepts an argument",
+    "exampleLine": 14
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / returns false if the argument is true",
+    "line": 18,
+    "source": "puts(((begin\n(not(true))\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns false if the argument is true",
+    "exampleLine": 18
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is false",
+    "line": 22,
+    "source": "puts(((begin\n(not(false))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is false",
+    "exampleLine": 22
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The not keyword / returns true if the argument is nil",
+    "line": 26,
+    "source": "puts(((begin\n(not(nil))\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "The not keyword returns true if the argument is nil",
+    "exampleLine": 26
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `true' value",
+    "line": 32,
+    "source": "puts(((begin\n(!true)\nend) == (false)).class)\nputs(((begin\n(!'true')\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `true' value",
+    "exampleLine": 32
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The `!' keyword / negates a `false' value",
+    "line": 37,
+    "source": "puts(((begin\n(!false)\nend) == (true)).class)\nputs(((begin\n(!nil)\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword negates a `false' value",
+    "exampleLine": 37
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a truthful object into `true'",
+    "line": 42,
+    "source": "puts(((begin\n(!!true)\nend) == (true)).class)\nputs(((begin\n(!!'true')\nend) == (true)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a truthful object into `true'",
+    "exampleLine": 42
+  },
+  {
+    "version": "4.0.10",
+    "id": "language/not_spec.rb | The `!' keyword / doubled turns a not truthful object into `false'",
+    "line": 47,
+    "source": "puts(((begin\n(!!false)\nend) == (false)).class)\nputs(((begin\n(!!nil)\nend) == (false)).class)",
+    "checks": 2,
+    "exampleDescription": "The `!' keyword doubled turns a not truthful object into `false'",
+    "exampleLine": 47
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / returns self divided by the given argument",
+    "line": 8,
+    "source": "puts(((begin\n(2 / 2)\nend) == (1)).class)\nputs(((begin\n(3 / 2)\nend) == (1)).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum returns self divided by the given argument",
+    "exampleLine": 8
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / supports dividing negative numbers",
+    "line": 13,
+    "source": "puts(((begin\n(-1 / 10)\nend) == (-1)).class)\nputs(((begin\n(-1 / 10**10)\nend) == (-1)).class)\nputs(((begin\n(-1 / 10**20)\nend) == (-1)).class)",
+    "checks": 3,
+    "exampleDescription": "Integer#/ fixnum supports dividing negative numbers",
+    "exampleLine": 13
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / preservers sign correctly",
+    "line": 19,
+    "source": "puts(((begin\n(4 / 3)\nend) == (1)).class)\nputs(((begin\n(4 / -3)\nend) == (-2)).class)\nputs(((begin\n(-4 / 3)\nend) == (-2)).class)\nputs(((begin\n(-4 / -3)\nend) == (1)).class)\nputs(((begin\n(0 / -3)\nend) == (0)).class)\nputs(((begin\n(0 / 3)\nend) == (0)).class)",
+    "checks": 6,
+    "exampleDescription": "Integer#/ fixnum preservers sign correctly",
+    "exampleLine": 19
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "line": 35,
+    "source": "1 / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ fixnum raises a ZeroDivisionError if the given argument is zero and not a Float",
+    "exampleLine": 34
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / fixnum / does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "line": 38,
+    "source": "puts(((begin\n(1 / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(-1 / 0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ fixnum does NOT raise ZeroDivisionError if the given argument is zero and is a Float",
+    "exampleLine": 38
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / returns self divided by other",
+    "line": 60,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(@bignum / 4)\nend) == (4611686018427387926)).class)\nputs(((begin\n(@bignum / bignum_value(2))\nend) == (1)).class)\nputs(((begin\n(-(10**50) / -(10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((10**50) / (10**40 + 1))\nend) == (9999999999)).class)\nputs(((begin\n((-10**50) / (10**40 + 1))\nend) == (-10000000000)).class)\nputs(((begin\n((10**50) / -(10**40 + 1))\nend) == (-10000000000)).class)",
+    "checks": 6,
+    "exampleDescription": "Integer#/ bignum returns self divided by other",
+    "exampleLine": 60
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / preservers sign correctly",
+    "line": 72,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(4 / bignum_value)\nend) == (0)).class)\nputs(((begin\n(4 / -bignum_value)\nend) == (-1)).class)\nputs(((begin\n(-4 / bignum_value)\nend) == (-1)).class)\nputs(((begin\n(-4 / -bignum_value)\nend) == (0)).class)\nputs(((begin\n(0 / bignum_value)\nend) == (0)).class)\nputs(((begin\n(0 / -bignum_value)\nend) == (0)).class)",
+    "checks": 6,
+    "exampleDescription": "Integer#/ bignum preservers sign correctly",
+    "exampleLine": 72
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "line": 94,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\nputs(((begin\n(bignum_value / 0.0).to_s\nend) == ('Infinity')).class)\nputs(((begin\n(bignum_value / -0.0).to_s\nend) == ('-Infinity')).class)",
+    "checks": 2,
+    "exampleDescription": "Integer#/ bignum does NOT raise ZeroDivisionError if other is zero and is a Float",
+    "exampleLine": 94
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / bignum / raises a ZeroDivisionError if other is zero and not a Float",
+    "line": 100,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\n@bignum = bignum_value(88)\n@bignum / 0",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#/ bignum raises a ZeroDivisionError if other is zero and not a Float",
+    "exampleLine": 99
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/divide_spec.rb | Integer#/ / coerces the RHS and calls #coerce even if it's private",
+    "line": 116,
+    "source": "obj = Object.new\nclass << obj\n      private def coerce(n)\n        [n, 3]\n      end\n    end\nputs(((begin\n(6 / obj)\nend) == (2)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#/ coerces the RHS and calls #coerce even if it's private",
+    "exampleLine": 116
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Fixnum when it is an even number",
+    "line": 5,
+    "source": "puts(((begin\n(-2).even?\nend) == (true)).class)\nputs(((begin\n(-1).even?\nend) == (false)).class)\nputs(((begin\n0.even?\nend) == (true)).class)\nputs(((begin\n1.even?\nend) == (false)).class)\nputs(((begin\n2.even?\nend) == (true)).class)",
+    "checks": 5,
+    "exampleDescription": "Integer#even? fixnum returns true for a Fixnum when it is an even number",
+    "exampleLine": 5
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / fixnum / returns true for a Bignum when it is an even number",
+    "line": 14,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\nbignum_value(0).even?\nend) == (true)).class)\nputs(((begin\nbignum_value(1).even?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(0)).even?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(1)).even?\nend) == (false)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#even? fixnum returns true for a Bignum when it is an even number",
+    "exampleLine": 14
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and positive",
+    "line": 24,
+    "source": "puts(((begin\n(10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and positive",
+    "exampleLine": 24
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns true if self is even and negative",
+    "line": 28,
+    "source": "puts(((begin\n(-10000**10).even?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns true if self is even and negative",
+    "exampleLine": 28
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and positive",
+    "line": 32,
+    "source": "puts(((begin\n(9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and positive",
+    "exampleLine": 32
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/even_spec.rb | Integer#even? / bignum / returns false if self is odd and negative",
+    "line": 36,
+    "source": "puts(((begin\n(-9879**976).even?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#even? bignum returns false if self is odd and negative",
+    "exampleLine": 36
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / fixnum / returns true when self is an odd number",
+    "line": 5,
+    "source": "def bignum_value(plus = 0); 18446744073709551616 + plus; end\nputs(((begin\n(-2).odd?\nend) == (false)).class)\nputs(((begin\n(-1).odd?\nend) == (true)).class)\nputs(((begin\n0.odd?\nend) == (false)).class)\nputs(((begin\n1.odd?\nend) == (true)).class)\nputs(((begin\n2.odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(0).odd?\nend) == (false)).class)\nputs(((begin\nbignum_value(1).odd?\nend) == (true)).class)\nputs(((begin\n(-bignum_value(0)).odd?\nend) == (false)).class)\nputs(((begin\n(-bignum_value(1)).odd?\nend) == (true)).class)",
+    "checks": 9,
+    "exampleDescription": "Integer#odd? fixnum returns true when self is an odd number",
+    "exampleLine": 5
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and positive",
+    "line": 22,
+    "source": "puts(((begin\n(987279**19).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and positive",
+    "exampleLine": 22
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns true if self is odd and negative",
+    "line": 26,
+    "source": "puts(((begin\n(-9873389**97).odd?\nend) == (true)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns true if self is odd and negative",
+    "exampleLine": 26
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and positive",
+    "line": 30,
+    "source": "puts(((begin\n(10000000**10).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and positive",
+    "exampleLine": 30
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/odd_spec.rb | Integer#odd? / bignum / returns false if self is even and negative",
+    "line": 34,
+    "source": "puts(((begin\n(-1000000**100).odd?\nend) == (false)).class)",
+    "checks": 1,
+    "exampleDescription": "Integer#odd? bignum returns false if self is even and negative",
+    "exampleLine": 34
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / returns modulo of self raised to the given power",
+    "line": 11,
+    "source": "puts(((begin\n2.pow(5, 12)\nend) == (8)).class)\nputs(((begin\n2.pow(6, 13)\nend) == (12)).class)\nputs(((begin\n2.pow(7, 14)\nend) == (2)).class)\nputs(((begin\n2.pow(8, 15)\nend) == (1)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed returns modulo of self raised to the given power",
+    "exampleLine": 11
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / works well with bignums",
+    "line": 18,
+    "source": "puts(((begin\n2.pow(61, 5843009213693951)\nend) == (3697379018277258)).class)\nputs(((begin\n2.pow(62, 5843009213693952)\nend) == (1551748822859776)).class)\nputs(((begin\n2.pow(63, 5843009213693953)\nend) == (3103497645717974)).class)\nputs(((begin\n2.pow(64, 5843009213693954)\nend) == (363986077738838)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed works well with bignums",
+    "exampleLine": 18
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / handles sign like #divmod does",
+    "line": 25,
+    "source": "puts(((begin\n2.pow(5, 12)\nend) == (8)).class)\nputs(((begin\n2.pow(5, -12)\nend) == (-4)).class)\nputs(((begin\n-2.pow(5, 12)\nend) == (4)).class)\nputs(((begin\n-2.pow(5, -12)\nend) == (-8)).class)",
+    "checks": 4,
+    "exampleDescription": "Integer#pow two arguments are passed handles sign like #divmod does",
+    "exampleLine": 25
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 1)",
+    "line": 38,
+    "source": "2.pow(5, \"12\")",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 2)",
+    "line": 39,
+    "source": "2.pow(5, [])",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 2
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises TypeError for non-numeric value (assertion 3)",
+    "line": 40,
+    "source": "2.pow(5, nil)",
+    "checks": 0,
+    "errorClass": "TypeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises TypeError for non-numeric value",
+    "exampleLine": 37,
+    "assertionIndex": 3
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a ZeroDivisionError when the given argument is 0",
+    "line": 44,
+    "source": "2.pow(5, 0)",
+    "checks": 0,
+    "errorClass": "ZeroDivisionError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a ZeroDivisionError when the given argument is 0",
+    "exampleLine": 43
+  },
+  {
+    "version": "4.0.10",
+    "id": "core/integer/pow_spec.rb | Integer#pow / two arguments are passed / raises a RangeError when the first argument is negative and the second argument is present",
+    "line": 48,
+    "source": "2.pow(-5, 1)",
+    "checks": 0,
+    "errorClass": "RangeError",
+    "errorPattern": null,
+    "exampleDescription": "Integer#pow two arguments are passed raises a RangeError when the first argument is negative and the second argument is present",
+    "exampleLine": 47
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\\n\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string with wrong padding",
+    "line": 14,
+    "source": "puts(((begin\nBase64.decode64(\"XU2VuZCByZWluZm9yY2VtZW50cw===\")\nend) == (\"]M\\x95\\xB9\\x90\\x81\\xC9\\x95\\xA5\\xB9\\x99\\xBD\\xC9\\x8D\\x95\\xB5\\x95\\xB9\\xD1\\xCC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string with wrong padding",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns the Base64-decoded version of the given string that contains an invalid character",
+    "line": 18,
+    "source": "puts(((begin\nBase64.decode64(\"%3D\")\nend) == (\"\\xDC\".b)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns the Base64-decoded version of the given string that contains an invalid character",
+    "exampleLine": 18,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / returns a binary encoded string",
+    "line": 22,
+    "source": "puts(((begin\nBase64.decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 returns a binary encoded string",
+    "exampleLine": 22,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/decode64_spec.rb | Base64#decode64 / decodes without padding suffix ==",
+    "line": 26,
+    "source": "puts(((begin\nBase64.decode64(\"eyJrZXkiOnsibiI6InR0dCJ9fQ\")\nend) == (\"{\\\"key\\\":{\\\"n\\\":\\\"ttt\\\"}}\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#decode64 decodes without padding suffix ==",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4g\\nUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given string (example 2)",
+    "line": 11,
+    "source": "puts(((begin\nBase64.encode64('Send reinforcements')\nend) == (\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 2
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 15,
+    "source": "puts(((begin\nBase64.encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\\n\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 15,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/encode64_spec.rb | Base64#encode64 / returns a US_ASCII encoded string",
+    "line": 20,
+    "source": "puts(((begin\nBase64.encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#encode64 returns a US_ASCII encoded string",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\")\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns the Base64-decoded version of the given shared string",
+    "line": 10,
+    "source": "puts(((begin\nBase64.strict_decode64(\"base64: U2VuZCByZWluZm9yY2VtZW50cw==\".split(\" \").last)\nend) == (\"Send reinforcements\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns the Base64-decoded version of the given shared string",
+    "exampleLine": 10,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains CR",
+    "line": 15,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\r\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains CR",
+    "exampleLine": 14,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains LF",
+    "line": 21,
+    "source": "Base64.strict_decode64(\"U2VuZCByZWluZm9yY2VtZW50cw==\\n\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains LF",
+    "exampleLine": 20,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string has wrong padding",
+    "line": 27,
+    "source": "Base64.strict_decode64(\"=U2VuZCByZWluZm9yY2VtZW50cw==\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string has wrong padding",
+    "exampleLine": 26,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / raises ArgumentError when the given string contains an invalid character",
+    "line": 33,
+    "source": "Base64.strict_decode64(\"%3D\")",
+    "checks": 0,
+    "errorClass": "ArgumentError",
+    "errorPattern": null,
+    "exampleDescription": "Base64#strict_decode64 raises ArgumentError when the given string contains an invalid character",
+    "exampleLine": 32,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_decode64_spec.rb | Base64#strict_decode64 / returns a binary encoded string",
+    "line": 38,
+    "source": "puts(((begin\nBase64.strict_decode64(\"SEk=\").encoding\nend) == (Encoding::BINARY)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_decode64 returns a binary encoded string",
+    "exampleLine": 38,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given string",
+    "line": 6,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\")\nend) == (\"Tm93IGlzIHRoZSB0aW1lIGZvciBhbGwgZ29vZCBjb2RlcnMKdG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given string",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns the Base64-encoded version of the given shared string",
+    "line": 11,
+    "source": "puts(((begin\nBase64.strict_encode64(\"Now is the time for all good coders\\nto learn Ruby\".split(\"\\n\").last)\nend) == (\"dG8gbGVhcm4gUnVieQ==\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns the Base64-encoded version of the given shared string",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/strict_encode64_spec.rb | Base64#strict_encode64 / returns a US_ASCII encoded string",
+    "line": 16,
+    "source": "puts(((begin\nBase64.strict_encode64(\"HI\").encoding\nend) == (Encoding::US_ASCII)).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#strict_encode64 returns a US_ASCII encoded string",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "decoded = Base64.urlsafe_decode64(\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")\nputs(((begin\ndecoded\nend) == ('Where am I? Who am I? Am I? I?')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "decoded = Base64.urlsafe_decode64('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')\nputs(((begin\ndecoded\nend) == ('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_decode64_spec.rb | Base64#urlsafe_decode64 / does not require padding",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_decode64(\"MQ\")\nend) == (\"1\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_decode64 does not require padding",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '_' instead of '/'",
+    "line": 6,
+    "source": "encoded = Base64.urlsafe_encode64('Where am I? Who am I? Am I? I?')\nputs(((begin\nencoded\nend) == (\"V2hlcmUgYW0gST8gV2hvIGFtIEk_IEFtIEk_IEk_\")).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '_' instead of '/'",
+    "exampleLine": 6,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / uses '-' instead of '+'",
+    "line": 11,
+    "source": "encoded = Base64.urlsafe_encode64('\"Being disintegrated makes me ve-ry an-gry!\" <huff, huff>')\nputs(((begin\nencoded\nend) == ('IkJlaW5nIGRpc2ludGVncmF0ZWQgbWFrZXMgbWUgdmUtcnkgYW4tZ3J5ISIgPGh1ZmYsIGh1ZmY-')).class)",
+    "checks": 1,
+    "exampleDescription": "Base64#urlsafe_encode64 uses '-' instead of '+'",
+    "exampleLine": 11,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  },
+  {
+    "version": "4.0.10",
+    "id": "library/base64/urlsafe_encode64_spec.rb | Base64#urlsafe_encode64 / makes padding optional",
+    "line": 16,
+    "source": "puts(((begin\nBase64.urlsafe_encode64(\"1\", padding: false)\nend) == (\"MQ\")).class)\nputs(((begin\nBase64.urlsafe_encode64(\"1\")\nend) == (\"MQ==\")).class)",
+    "checks": 2,
+    "exampleDescription": "Base64#urlsafe_encode64 makes padding optional",
+    "exampleLine": 16,
+    "setupSource": "require 'base64'",
+    "registrationOrdinal": 1
+  }
+]
