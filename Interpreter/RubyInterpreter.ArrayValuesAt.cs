@@ -23,8 +23,7 @@ public sealed partial class RubyInterpreter
                 if (start < 0)
                     start += capturedCount;
                 if (start < 0)
-                    throw new RubyRaisedException(new RubyException(rangeErrorClass,
-                        $"{InspectArrayWriteRange(selector)} out of range"), -1);
+                    throw OutOfRange(selector);
                 if (finish < 0)
                     finish += capturedCount;
                 if ((!excluded || end.Reference == nil) && finish < long.MaxValue)

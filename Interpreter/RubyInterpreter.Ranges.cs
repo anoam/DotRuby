@@ -4,36 +4,132 @@ namespace DotRuby.Interpreter;
 
 internal sealed class RubyRange(RubyClass type, RubyValue start, RubyValue end, bool excludesEnd) : RubyObject(type)
 {
-    public RubyValue Start { get; } = start;
-    public RubyValue End { get; } = end;
-    public bool ExcludesEnd { get; } = excludesEnd;
+    public RubyValue Start { get; private set; } = start;
+    public RubyValue End { get; private set; } = end;
+    public bool ExcludesEnd { get; private set; } = excludesEnd;
+    internal bool IsInitialized { get; private set; } = true;
+    internal bool IsFrozen { get; private set; }
+
+    internal static RubyRange Allocate(RubyClass type, RubyValue nil) =>
+        new(type, nil, nil, false) { IsInitialized = false };
+
+    internal void SetBounds(RubyValue start, RubyValue end, bool excludesEnd, RubyClass rangeClass)
+    {
+        Start = start;
+        End = end;
+        ExcludesEnd = excludesEnd;
+        IsInitialized = true;
+        IsFrozen |= LookupClass == rangeClass;
+    }
 }
 
 public sealed partial class RubyInterpreter
 {
-    private readonly RubyMethod nativeIntegerSubtraction;
+    private readonly HashSet<RubyObject> inspectingFrozenRanges = new(ReferenceEqualityComparer.Instance);
 
     private RubyValue CreateRange(RubyValue start, RubyValue end, bool excludesEnd, int offset)
     {
-        if (start.Reference != nil && end.Reference != nil && (start.Reference is RubyString
-            ? InvokeEnumerableProtocol(start, "<=>", [end], null).Reference == nil
-            : CompareRangeValues(start, end) is null))
-            throw new RubyRaisedException(new RubyException(argumentErrorClass, "bad value for range"), offset);
-        return new RubyRange(rangeClass, start, end, excludesEnd);
+        var range = RubyRange.Allocate(rangeClass, nil);
+        SetRangeBounds(range, start, end, excludesEnd, null, offset);
+        return range;
     }
 
-    private RubyValue RangeCovers(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue InitializeRange(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (arguments.Length is < 2 or > 3)
+            throw CreateBinaryMessageError(argumentErrorClass, $"wrong number of arguments (given {arguments.Length}, expected 2..3)", block);
+
+        var range = (RubyRange)receiver.Reference!;
+        if (range.IsFrozen)
+            throw FrozenRangeError(range, block, -1);
+        if (range.IsInitialized)
+            throw CreateNameError(-1, nameErrorClass, "initialize", range, "`initialize' called twice");
+
+        SetRangeBounds(range, arguments[0], arguments[1], arguments.Length == 3 && IsTruthy(arguments[2]), block, -1);
+        return nil;
+    }
+
+    private void SetRangeBounds(RubyRange range, RubyValue start, RubyValue end, bool excludesEnd, RubyBlock? block, int offset)
+    {
+        if (!(start.IsSmallInteger && end.IsSmallInteger) && start.Reference != nil && end.Reference != nil &&
+            InvokeRangeMethod(start, "<=>", [end], null, null, null, null).Reference == nil)
+            throw CreateBinaryMessageError(argumentErrorClass, "bad value for range", block, offset);
+
+        // range_init commits after the comparison, even if it re-entered initialize.
+        range.SetBounds(start, end, excludesEnd, rangeClass);
+    }
+
+    private RubyRaisedException FrozenRangeMethodError(RubyObject receiver)
+    {
+        var message = InspectDiagnostic("can't modify frozen object: ", ObjectAsString(receiver));
+        var error = CreateException(frozenErrorClass, [message], null);
+        error.WriteInstanceVariable("receiver", receiver);
+        return new RubyRaisedException(error, -1);
+    }
+
+    private RubyRaisedException FrozenRangeError(RubyObject receiver, RubyBlock? block, int offset)
+    {
+        var prefix = InspectDiagnostic("can't modify frozen ", ObjectAsString(GetLookupClass(receiver)), ": ");
+        var error = CreateException(frozenErrorClass, [prefix], block);
+        error.WriteInstanceVariable("receiver", receiver);
+        // rb_error_frozen_object initializes the exception with this same String
+        // before asking the receiver for its representation.
+        if (inspectingFrozenRanges.Add(receiver))
+        {
+            try { AppendBufferString(prefix, InspectValue(receiver)); }
+            finally { inspectingFrozenRanges.Remove(receiver); }
+        }
+        else
+            AppendBytes(prefix, " ..."u8, binaryEncoding);
+        return new RubyRaisedException(error, offset);
+    }
+
+    private RubyValue RangeEquals(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool eql)
     {
         if (arguments.Length != 1)
             throw ArgumentError(arguments.Length, "1");
-        var range = (RubyRange)receiver.Reference!;
-        var value = arguments[0];
-        if (range.Start.Reference != nil && CompareRangeValues(range.Start, value) is not <= 0)
-            return rubyFalse;
-        if (range.End.Reference == nil)
+        var left = (RubyRange)receiver.Reference!;
+        if (ReferenceEquals(left, arguments[0].Reference))
             return rubyTrue;
-        var comparison = CompareRangeValues(value, range.End);
-        return Boolean(range.ExcludesEnd ? comparison is < 0 : comparison is <= 0);
+        if (arguments[0].Reference is not RubyRange right)
+            return rubyFalse;
+
+        // rb_exec_recursive_paired keys the ordered pair by the original method.
+        var pair = new EqualityPair(receiver, arguments[0]);
+        var active = eql ? eqlPairs : equalPairs;
+        if (!active.Add(pair))
+            return rubyTrue;
+        try
+        {
+            if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                throw SystemStackError();
+            bool Compare(RubyValue a, RubyValue b) => eql ? NativeEql(a, b) : EndpointsEqual(a, b);
+            return Boolean(Compare(left.Start, right.Start) && Compare(left.End, right.End) &&
+                left.ExcludesEnd == right.ExcludesEnd);
+        }
+        finally
+        {
+            active.Remove(pair);
+        }
+    }
+
+    private bool EndpointsEqual(RubyValue left, RubyValue right) =>
+        NativeValueIdentity(left, right) || IsTruthy(InvokeRangeMethod(left, "==", [right], null, null, null, null));
+
+    private RubyValue RangeToString(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    {
+        if (!arguments.IsEmpty)
+            throw ArgumentError(arguments.Length, "0");
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw SystemStackError();
+        var range = (RubyRange)receiver.Reference!;
+        var start = ObjectAsString(range.Start);
+        var end = ObjectAsString(range.End);
+        // range_to_s copies only after the second callback, which may have changed start.
+        var result = start.Retag(start.Class, start.Encoding);
+        AppendBytes(result, range.ExcludesEnd ? "..."u8 : ".."u8, result.Encoding);
+        AppendBufferString(result, end);
+        return result;
     }
 
     private RubyValue RangeSize(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
@@ -116,7 +212,7 @@ public sealed partial class RubyInterpreter
         if (IsTruthy(InvokeEnumerableProtocol(start, beyond, [end], null)))
             return zero;
 
-        var result = RangeSizeDivide(RangeSizeSubtract(end, start), unit);
+        var result = RangeSizeDivide(InvokeRangeMethod(end, "-", [start], null, null, null, null, initializeArityError: true), unit);
         if (excludesEnd)
         {
             var scaled = RangeSizeMultiply(result, unit);
@@ -125,46 +221,6 @@ public sealed partial class RubyInterpreter
                 return result;
         }
         return InvokeEnumerableProtocol(result, "+", [unit], null);
-    }
-
-    private RubyValue RangeSizeSubtract(RubyValue receiver, RubyValue operand)
-    {
-        var lookup = GetLookupClass(receiver);
-        if (receiver.IsInteger && lookup.FindMethod("-") is { } method &&
-            method.Method.HasSameImplementation(nativeIntegerSubtraction))
-        {
-            if (operand.IsInteger)
-                return RubyInteger.Subtract(integerClass, receiver, [operand]);
-            if (operand.Reference is RubyFloat right)
-                return new RubyFloat(floatClass, AdditionIntegerDouble(receiver) - right.Value);
-        }
-        else if (receiver.Reference is RubyFloat left && !HasRangeSizeOverride(lookup, "-", floatClass))
-        {
-            if (operand.Reference is RubyFloat right)
-                return new RubyFloat(floatClass, left.Value - right.Value);
-            if (operand.IsInteger)
-                return new RubyFloat(floatClass, left.Value - AdditionIntegerDouble(operand));
-        }
-        else
-            return InvokeEnumerableProtocol(receiver, "-", [operand], null);
-
-        // The existing Integer subtraction body only supports Integer pairs,
-        // and Float subtraction is still absent from the public method table.
-        CheckNumericComparisonStack();
-        coercionDepth++;
-        try
-        {
-            var pair = CheckNativeProtocol(operand, "coerce", [receiver], refreshDirectLookup: true);
-            if (pair.IsUnset)
-                throw ClassTypeError(-1, $"{CoerceOperandName(operand)} can't be coerced into {receiver.GetClass(integerClass).Name}");
-            if (pair.Reference is not RubyArray { Count: 2 } values)
-                throw ClassTypeError(-1, "coerce must return [x, y]");
-            return RangeSizeSubtract(values[0], values[1]);
-        }
-        finally
-        {
-            coercionDepth--;
-        }
     }
 
     private RubyValue RangeSizeDivide(RubyValue receiver, RubyValue unit)
@@ -197,18 +253,4 @@ public sealed partial class RubyInterpreter
 
     private static bool HasRangeSizeOverride(RubyClass lookup, string name, RubyClass nativeOwner) =>
         lookup.FindMethod(name) is { } method && HasComparisonBeforeNativeDefault(lookup, method.Entry, nativeOwner);
-
-    private int? CompareRangeValues(RubyValue left, RubyValue right)
-    {
-        if (left.IsInteger && right.IsInteger)
-            return RubyInteger.Compare(left, right);
-        if (left.Reference is RubyString a && right.Reference is RubyString b)
-            return string.CompareOrdinal(a.Value, b.Value);
-
-        var method = GetLookupClass(left).FindMethod("<=>");
-        if (method is null)
-            return null;
-        var result = method.Value.Invoke(left, [right]);
-        return result.IsInteger ? result.Integer.Sign : null;
-    }
 }

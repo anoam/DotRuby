@@ -97,7 +97,7 @@ public sealed class StringDisplayTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void QuotingBypassesStringCallbacksInsideCyclesAndMissingKeyErrors(bool json, bool optimize)
+    public void HashCallsStringInspectAndMissingKeyErrorsUseQuotedBytes(bool json, bool optimize)
     {
         const string source = """
             class String
@@ -107,7 +107,11 @@ public sealed class StringDisplayTests
             value = "a\n\xFF"
             hash = {present: value}
             hash[:self] = hash
-            puts({value => [hash, hash]}.to_s)
+            begin
+              puts({value => [hash, hash]}.to_s)
+            rescue RuntimeError => error
+              puts error.message
+            end
             begin
               hash => {missing: _}
             rescue NoMatchingPatternKeyError => error
@@ -115,7 +119,7 @@ public sealed class StringDisplayTests
             end
             """;
         const string hashDisplay = "{:present=>\"a\\n\\xFF\", :self=>{...}}";
-        const string expected = "{\"a\\n\\xFF\"=>[" + hashDisplay + ", " + hashDisplay + "]}\n" +
+        const string expected = "inspect callback\n" +
             hashDisplay + ": key not found: :missing\ntrue\ntrue\n";
         using var output = new StringWriter();
         using var script = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null)

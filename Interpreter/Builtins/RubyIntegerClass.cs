@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using DotRuby.Core;
 
@@ -6,26 +5,61 @@ namespace DotRuby.Interpreter;
 
 internal sealed class RubyIntegerClass : RubyClass
 {
-    internal RubyIntegerClass(RubyClass rubyClass, RubyClass numericClass, RubyStringClass stringClass,
+    internal RubyIntegerClass(RubyClass rubyClass, RubyClass numericClass, RubyMethodBody integerToString,
         RubyObject rubyTrue, RubyObject rubyFalse) : base("Integer", rubyClass, numericClass)
     {
         DefineMethod("times", new RubyMethod(false, Times));
         DefineMethod("+", new RubyMethod(false, (receiver, arguments) => RubyInteger.Add(this, receiver, arguments)));
-        DefineMethod("-", new RubyMethod(false, (receiver, arguments) => RubyInteger.Subtract(this, receiver, arguments)));
         DefineComparison("<", result => result < 0);
         DefineComparison("<=", result => result <= 0);
         DefineComparison(">", result => result > 0);
         DefineComparison(">=", result => result >= 0);
-        DefineMethod("to_s", new RubyMethod(false, (receiver, arguments) =>
-            stringClass.CreateAsciiString(arguments, receiver.IsSmallInteger
-                ? receiver.SmallInteger.ToString(CultureInfo.InvariantCulture)
-                : receiver.Integer.ToString(CultureInfo.InvariantCulture))));
+        var display = new RubyMethod(false, integerToString) { Arity = -1 };
+        DefineMethod("to_s", display);
+        DefineMethod("inspect", display);
 
         RubyObject Boolean(bool value) => value ? rubyTrue : rubyFalse;
 
         void DefineComparison(string name, Func<int, bool> compare) =>
             DefineMethod(name, new RubyMethod(false, (receiver, arguments) =>
                 Boolean(compare(RubyInteger.Compare(receiver, RubyInteger.GetOperand(name, arguments))))));
+    }
+
+    internal void InitializePrimitiveMethods(Func<int, RubyBlock?, RubyRaisedException> arityError)
+    {
+        DefineMethod("to_i", Primitive((receiver, _) => receiver));
+        DefineMethod("to_int", Primitive((receiver, _) => receiver));
+        DefineMethod("ord", Primitive((receiver, _) => receiver));
+        DefineMethod("numerator", Primitive((receiver, _) => receiver));
+        DefineMethod("denominator", Primitive((_, _) => RubyValue.FromInteger(1, this)));
+        DefineMethod("pred", new RubyMethod(false, (receiver, arguments, block) =>
+        {
+            if (!arguments.IsEmpty)
+                throw arityError(arguments.Length, block);
+            return receiver.IsSmallInteger
+                ? RubyValue.FromInteger(receiver.SmallInteger - 1, this)
+                : RubyValue.FromInteger(receiver.Integer - 1, this);
+        }) { Arity = 0 });
+        var absoluteValue = Primitive((receiver, _) =>
+        {
+            if (receiver.IsSmallInteger)
+                return RubyValue.FromInteger(Math.Abs(receiver.SmallInteger), this);
+            var value = receiver.Integer;
+            return value.Sign < 0 ? RubyValue.FromInteger(-value, this) : receiver;
+        });
+        DefineMethod("abs", absoluteValue);
+        DefineMethod("magnitude", absoluteValue);
+        DefineMethod("bit_length", Primitive((receiver, _) => RubyValue.FromInteger(receiver.Integer.GetBitLength(), this)));
+        DefineMethod("size", Primitive((receiver, _) =>
+        {
+            // The pinned ABI uses an eight-byte Fixnum, including small values
+            // represented by a host-supplied IntegerLiteral in a rewritten plan.
+            var bytes = receiver.IsSmallInteger ? sizeof(long) :
+                Math.Max(sizeof(long), BigInteger.Abs(receiver.Integer).GetByteCount(isUnsigned: true));
+            return RubyValue.FromInteger(bytes, this);
+        }));
+
+        RubyMethod Primitive(RubyMethodBody body) => new(false, body) { Arity = 0, ZeroArityError = arityError };
     }
 
     internal void InitializeArithmeticMethods(RubyFloatClass floatClass, RubyObject rubyTrue, RubyObject rubyFalse,

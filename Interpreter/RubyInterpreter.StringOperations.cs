@@ -425,6 +425,25 @@ public sealed partial class RubyInterpreter
         AppendBytes(text, bytes, encoding);
     }
 
+    private void AppendBufferString(RubyString result, RubyString source)
+    {
+        // rb_str_buf_append treats an empty destination as 7bit in its generic
+        // path even when it carries a stale VALID coderange. Its ASCII fast
+        // path retains the destination's tag without inspecting its bytes.
+        var encoding = result.Encoding;
+        if (!source.AsciiOnly && source.Encoding != encoding)
+        {
+            if (result.IsEmpty || result.AsciiOnly)
+                encoding = source.Encoding;
+            else
+                throw new RubyRaisedException(new RubyException(encodingCompatibilityErrorClass,
+                    $"incompatible character encodings: {encoding.Name} and {source.Encoding.Name}"), -1);
+        }
+        if (source.ByteSize > Array.MaxLength - result.ByteSize)
+            throw ArgumentError("argument too big");
+        result.AppendString(source, encoding);
+    }
+
     private void AppendStringBytes(RubyString text, RubyString source)
     {
         var encoding = CompatibleStringEncoding(text, source);
@@ -513,12 +532,6 @@ public sealed partial class RubyInterpreter
         BigInteger value;
         if (argument.IsInteger)
             value = argument.Integer;
-        else if (argument.Reference is RubyFloat floating && GetLookupClass(argument).FindMethod("to_int") is null)
-        {
-            if (!double.IsFinite(floating.Value))
-                throw new RubyRaisedException(new RubyException(floatDomainErrorClass, RubyFloatClass.Format(floating.Value)), -1);
-            value = new BigInteger(floating.Value);
-        }
         else
         {
             var name = argument.GetClass(integerClass).Name;

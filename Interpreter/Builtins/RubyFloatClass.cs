@@ -11,9 +11,11 @@ internal sealed class RubyFloatClass : RubyClass
         RubyObject rubyTrue, RubyObject rubyFalse, Func<int, string, RubyRaisedException> argumentError,
         Func<RubyValue, RubyValue, RubyValue> coerceDivision)
     {
-        DefineMethod("to_s", new RubyMethod(false, (receiver, arguments) =>
+        var display = new RubyMethod(false, (receiver, arguments) =>
             arguments.IsEmpty ? stringClass.CreateAsciiString([], Format(((RubyFloat)receiver.Reference!).Value)) :
-            throw argumentError(arguments.Length, "0")));
+            throw argumentError(arguments.Length, "0")) { Arity = 0 };
+        DefineMethod("to_s", display);
+        DefineMethod("inspect", display);
         DefineMethod("-@", new RubyMethod(false, (receiver, arguments) => arguments.IsEmpty
             ? new RubyFloat(this, -((RubyFloat)receiver.Reference!).Value) : throw argumentError(arguments.Length, "0")));
         DefineMethod("/", new RubyMethod(false, (receiver, arguments) =>

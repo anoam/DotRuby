@@ -16,11 +16,12 @@ public sealed partial class RubyInterpreter
     private RubyValue EnumerableFind(RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
         RubyBlock? block, string name)
     {
+        arguments = CaptureEnumerableArguments(arguments, out var originalKeywords);
         if (arguments.Length > 1)
             throw ArgumentError(arguments.Length, "0..1");
         if (block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, name, arguments.ToArray(),
-                RubyMethodEnumeratorSize.Unsized);
+                RubyMethodEnumeratorSize.Unsized) { OriginalKeywords = originalKeywords };
 
         var ifNone = arguments.IsEmpty ? (RubyValue)nil : arguments[0];
         var target = new object();
@@ -102,10 +103,10 @@ public sealed partial class RubyInterpreter
         return result;
     }
 
-    private RubyValue EnumerableEachEntry(RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
-        RubyBlock? block)
+    private static ReadOnlySpan<RubyValue> CaptureEnumerableArguments(ReadOnlySpan<RubyValue> arguments,
+        out bool originalKeywords)
     {
-        var originalKeywords = false;
+        originalKeywords = false;
         if (!arguments.IsEmpty && arguments[^1].Reference is RubyHash { IsKeywordArguments: true } keywords)
         {
             // A saved Hash can become empty between replays. Clear its flag
@@ -115,6 +116,13 @@ public sealed partial class RubyInterpreter
             if (!originalKeywords)
                 arguments = arguments[..^1];
         }
+        return arguments;
+    }
+
+    private RubyValue EnumerableEachEntry(RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
+        RubyBlock? block)
+    {
+        arguments = CaptureEnumerableArguments(arguments, out var originalKeywords);
         if (block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, "each_entry", arguments.ToArray(),
                 RubyMethodEnumeratorSize.EnumerableSizeWithArguments) { OriginalKeywords = originalKeywords };

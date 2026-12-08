@@ -14,6 +14,18 @@ public sealed partial class RubyInterpreter
     private RubyValue ExecuteBytecode(BytecodeProgram program, ExecutionFrame frame, RubyValue[] stack,
         out bool lambdaReturn)
     {
+        var frames = classClass.FrameBlocks;
+        var block = frame.Invocation?.Block;
+        if (ReferenceEquals(frames.Current, block))
+            return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
+
+        using var scope = frames.Enter(block);
+        return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
+    }
+
+    private RubyValue ExecuteBytecodeLoop(BytecodeProgram program, ExecutionFrame frame, RubyValue[] stack,
+        out bool lambdaReturn)
+    {
         lambdaReturn = false;
         var top = 0;
         var pc = 0;
@@ -510,6 +522,8 @@ public sealed partial class RubyInterpreter
         // Transfers still target the original send/method, never an unrelated caller.
         private RubyValue[]? stack;
 
+        internal BytecodeProgram Body => block.Body;
+        internal ExecutionFrame Parent => frame;
         internal bool CanYieldPair => block.Parameters.Length > 1;
 
         internal int Arity => block.ForTarget is null ? block.Parameters.Length : 1;

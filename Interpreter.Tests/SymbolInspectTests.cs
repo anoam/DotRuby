@@ -95,7 +95,7 @@ public sealed class SymbolInspectTests
             """;
         const string expected = ":alpha\nArgumentError\nwrong number of arguments (given 1, expected 0)\n" +
             "ArgumentError\nwrong number of arguments (given 2, expected 0)\n" +
-            "ArgumentError\nwrong number of arguments (given 1, expected 0)\noverridden\n{:alpha=>:\"a b\"}\n";
+            "ArgumentError\nwrong number of arguments (given 1, expected 0)\noverridden\n{overridden=>overridden}\n";
         using var output = new StringWriter();
         using var script = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null)
             .PrepareBytecode(source, useJson: json);

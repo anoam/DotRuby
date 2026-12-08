@@ -169,7 +169,7 @@ begin;puts x==y;rescue SystemStackError;puts 'mixed stack';end
 puts({a:2}=={a:2})
 """,json);
         Assert.Equal("stack\ntrue\nmixed stack\ntrue\n",output.ToString());
-        Assert.Empty((IEnumerable)Field(runtime,"comparingHashes")!);Assert.Empty((IEnumerable)Field(runtime,"comparingArrays")!);
+        Assert.Empty((IEnumerable)Field(runtime,"equalPairs")!);
     }
     private static IDictionary Globals(RubyInterpreter runtime)=>(IDictionary)typeof(RubyInterpreter).GetField("globals",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(runtime)!;
     private static object Reference(object value)=>value.GetType().GetProperty("Reference")!.GetValue(value)!;
@@ -201,10 +201,10 @@ puts({a:2}=={a:2})
         Run(runtime,"class V;def ==(o);raise 'boom';end;end;$l={a:V.new};$r={a:0};begin;$l==$r;rescue RuntimeError;end",json);
         foreach(var name in new[]{"$l","$r"})
         {var h=Reference(Globals(runtime)[name]!);Assert.Equal(0,Field(h,"checkedIterationDepth"));Assert.Equal(0,Field(h,"traversalDepth"));Assert.Null(Field(h,"checkedInsertionError"));}
-        Assert.Empty((IEnumerable)Field(runtime,"comparingHashes")!);
+        Assert.Empty((IEnumerable)Field(runtime,"equalPairs")!);
         Run(runtime,"$l[:a]=1;$r[:a]=2;raise 'stale pair' if $l==$r;$r[:a]=1;raise 'equal' if !($l==$r);$l[:after]=17;$l.rehash",json);
         Run(runtime,"$h={};$a=[];class << $h;def to_ary;nil;end;end;class << $a;def to_hash;nil;end;end;begin;$h==$a;rescue SystemStackError;end",json);
-        Assert.Equal(0,Field(runtime,"coercionDepth"));Assert.Empty((IEnumerable)Field(runtime,"comparingHashes")!);Assert.Empty((IEnumerable)Field(runtime,"comparingArrays")!);
+        Assert.Equal(0,Field(runtime,"coercionDepth"));Assert.Empty((IEnumerable)Field(runtime,"equalPairs")!);
         Run(runtime,"raise 'recover' if !({a:1}=={a:1})",json);
     }
 

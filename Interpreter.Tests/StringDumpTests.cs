@@ -101,7 +101,11 @@ public sealed class StringDumpTests
               def dump; "overridden"; end
             end
             puts "alpha".dump
-            puts({"alpha" => "a\xFF"})
+            begin
+              puts({"alpha" => "a\xFF"})
+            rescue RuntimeError => error
+              puts error.message
+            end
             begin
               "a\xFF" => nil
             rescue NoMatchingPatternError => error
@@ -111,7 +115,7 @@ public sealed class StringDumpTests
         const string expected = "\"alpha\"\nArgumentError\nwrong number of arguments (given 1, expected 0)\n" +
             "ArgumentError\nwrong number of arguments (given 2, expected 0)\n" +
             "ArgumentError\nwrong number of arguments (given 1, expected 0)\noverridden\n" +
-            "{\"alpha\"=>\"a\\xFF\"}\n\"a\\xFF\": no matching pattern\n";
+            "inspect callback\n\"a\\xFF\": no matching pattern\n";
         using var output = new StringWriter();
         using var script = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null)
             .PrepareBytecode(source, useJson: json);

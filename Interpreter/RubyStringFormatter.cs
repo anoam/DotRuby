@@ -39,6 +39,32 @@ internal static class RubyStringFormatter
         return result.Append('"').ToString();
     }
 
+    // rb_str_escape has no quotes and preserves printable ASCII, including
+    // double quote and backslash. Used for non-ASCII binary/US-ASCII results.
+    internal static string EscapeNonUtf8(ReadOnlySpan<byte> bytes)
+    {
+        var result = new StringBuilder(bytes.Length);
+        foreach (var b in bytes)
+        {
+            switch (b)
+            {
+                case 0: result.Append("\\0"); break;
+                case 7: result.Append("\\a"); break;
+                case 8: result.Append("\\b"); break;
+                case 9: result.Append("\\t"); break;
+                case 10: result.Append("\\n"); break;
+                case 11: result.Append("\\v"); break;
+                case 12: result.Append("\\f"); break;
+                case 13: result.Append("\\r"); break;
+                case 27: result.Append("\\e"); break;
+                case 127: result.Append("\\c?"); break;
+                case >= 32 and <= 126: result.Append((char)b); break;
+                default: result.Append($"\\x{b:X2}"); break;
+            }
+        }
+        return result.ToString();
+    }
+
     // Read the bytes directly: Value cannot represent invalid UTF-8 or binary
     // strings. This formatter never sends Ruby inspect/to_s messages.
     internal static string Quote(RubyString value)

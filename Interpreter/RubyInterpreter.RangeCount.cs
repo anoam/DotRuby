@@ -23,6 +23,6 @@ public sealed partial class RubyInterpreter
             }
         }
 
-        return InvokeRangeSuper(receiver, "count", arguments, block, owner, sourceContext, definitionPolicy);
+        return InvokeRangeMethod(receiver, "count", arguments, block, owner, sourceContext, definitionPolicy);
     }
 }

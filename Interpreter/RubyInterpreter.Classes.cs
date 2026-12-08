@@ -64,7 +64,12 @@ public sealed partial class RubyInterpreter
             var superclass = instance is RubyClass rubyClass
                 ? rubyClass.Superclass is { } parent ? GetSingletonClass(parent, offset) : classClass
                 : instance.Class;
-            return new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass);
+            var singletonClass = new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass) { IsSingletonClass = true };
+            if (instance is RubyRange { IsFrozen: true })
+                singletonClass.FrozenSingletonMutation = methodTable => methodTable
+                    ? FrozenRangeMethodError(instance)
+                    : FrozenRangeError(singletonClass, null, offset);
+            return singletonClass;
         });
     }
 

@@ -109,11 +109,19 @@ public sealed class SymbolDisplayTests
               def inspect; raise "Object inspect callback"; end
               def to_s; "custom"; end
             end
-            puts({nil => true, false => 1, 2 => 3.5, "a\nb" => Display.new, :"a b" => :"c d"})
+            begin
+              puts({nil => true, false => 1, 2 => 3.5, "a\nb" => Display.new, :"a b" => :"c d"})
+            rescue RuntimeError => error
+              puts error.message
+            end
             array = [:"a b"]
             array << array
             hash = {x: [array, array]}
-            puts hash
+            begin
+              puts hash
+            rescue RuntimeError => error
+              puts error.message
+            end
             begin
               hash => nil
             rescue NoMatchingPatternError => error
@@ -142,8 +150,8 @@ public sealed class SymbolDisplayTests
             """;
         const string arrayDisplay = "[:\"a b\", [...]]";
         const string hashDisplay = "{:x=>[" + arrayDisplay + ", " + arrayDisplay + "]}";
-        const string expected = "{nil=>true, false=>1, 2=>3.5, \"a\\nb\"=>custom, :\"a b\"=>:\"c d\"}\n" +
-            hashDisplay + "\n" + hashDisplay + ": no matching pattern\n" +
+        const string expected = "String inspect callback\nSymbol inspect callback\n" +
+            hashDisplay + ": no matching pattern\n" +
             "{:nested=>{:present=>:\"a b\"}}: key not found: :\"c d\"\ntrue\ntrue\n9\n" +
             "unknown keyword: :\"a b\"\n" +
             "unknown keyword: [:\"a b\", {:\"c d\"=>:\"e f\"}]\n";

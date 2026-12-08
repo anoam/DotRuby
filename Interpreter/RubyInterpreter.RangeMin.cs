@@ -17,7 +17,7 @@ public sealed partial class RubyInterpreter
                 throw new RubyRaisedException(new RubyException(rangeErrorClass,
                     "cannot get the minimum of endless range with custom comparison method"), -1);
 
-            return InvokeRangeSuper(receiver, "min", arguments, block, owner, sourceContext, definitionPolicy);
+            return InvokeRangeMethod(receiver, "min", arguments, block, owner, sourceContext, definitionPolicy);
         }
 
         if (!arguments.IsEmpty)

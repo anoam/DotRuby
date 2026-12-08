@@ -42,6 +42,16 @@ public sealed partial class RubyInterpreter
 
     private void YieldRangeStrings(RubyString start, RubyString? end, bool excludesEnd, bool symbols, RubyBlock block)
     {
+        WalkRangeStrings(start, end, excludesEnd, text =>
+        {
+            block([symbols ? (RubyValue)InternDynamicSymbol(text) : text]);
+            return false;
+        });
+    }
+
+    // rb_str_upto_each stops immediately when its callback reports a match.
+    private bool WalkRangeStrings(RubyString start, RubyString? end, bool excludesEnd, Func<RubyString, bool> visit)
+    {
         if (end is not null)
         {
             var encoding = RangeStringEncoding(start, end);
@@ -53,18 +63,16 @@ public sealed partial class RubyInterpreter
                 // A stale 7-bit coderange can admit bytes with their high bit set.
                 var limit = unchecked((sbyte)end.Bytes[0]) + (excludesEnd ? 0 : 1);
                 for (var value = (int)unchecked((sbyte)start.Bytes[0]); value < limit; value++)
-                    Yield(stringClass.CreateBytes([unchecked((byte)value)], encoding));
-                return;
+                    if (visit(stringClass.CreateBytes([unchecked((byte)value)], encoding)))
+                        return true;
+                return false;
             }
             if (ascii && IsRangeDecimal(start) && IsRangeDecimal(end))
-            {
-                YieldRangeDecimalStrings(start, end, excludesEnd, Yield);
-                return;
-            }
+                return WalkRangeDecimalStrings(start, end, excludesEnd, visit);
 
             var comparison = StringCompare(start, [end]).SmallInteger;
             if (comparison > 0 || (excludesEnd && comparison == 0))
-                return;
+                return false;
             var afterEnd = InvokeEnumerableProtocol(end, "succ", [], null);
             // End's successor may have changed the start before this copy.
             var current = start.Retag(stringClass, start.Encoding);
@@ -72,31 +80,30 @@ public sealed partial class RubyInterpreter
             {
                 var next = excludesEnd || !RubyString.EqualsBytesAndEncoding(current, end)
                     ? InvokeEnumerableProtocol(current, "succ", [], null) : nil;
-                Yield(current);
+                if (visit(current))
+                    return true;
                 if (next.Reference == nil)
-                    return;
+                    return false;
                 current = RequireRangeString(next);
                 if (excludesEnd && RubyString.EqualsBytesAndEncoding(current, end) ||
                     current.ByteSize > end.ByteSize || current.IsEmpty)
-                    return;
+                    return false;
             }
-            return;
+            return false;
         }
 
         if (start.AsciiOnly && IsRangeDecimal(start))
-        {
-            YieldRangeDecimalStrings(start, null, excludesEnd, Yield);
-            return;
-        }
+            return WalkRangeDecimalStrings(start, null, excludesEnd, visit);
         var endless = start.Retag(stringClass, start.Encoding);
         do
         {
             var next = InvokeEnumerableProtocol(endless, "succ", [], null);
-            Yield(endless);
+            if (visit(endless))
+                return true;
             endless = RequireRangeString(next);
         } while (!endless.IsEmpty);
 
-        void Yield(RubyString text) => block([symbols ? (RubyValue)InternDynamicSymbol(text) : text]);
+        return false;
     }
 
     private RubyEncoding RangeStringEncoding(RubyString start, RubyString end)
@@ -119,7 +126,7 @@ public sealed partial class RubyInterpreter
     private static bool IsRangeDecimal(RubyString text) =>
         !text.IsEmpty && text.Bytes.IndexOfAnyExceptInRange((byte)'0', (byte)'9') < 0;
 
-    private void YieldRangeDecimalStrings(RubyString start, RubyString? end, bool excludesEnd, Action<RubyString> emit)
+    private bool WalkRangeDecimalStrings(RubyString start, RubyString? end, bool excludesEnd, Func<RubyString, bool> visit)
     {
         var width = start.ByteSize;
         var current = ParseStringInteger(start, 10);
@@ -129,9 +136,10 @@ public sealed partial class RubyInterpreter
             const long firstBignum = 1L << 62;
             var limit = end is null ? firstBignum : last.SmallInteger + (excludesEnd ? 0 : 1);
             for (var value = current.SmallInteger; value < limit; value++)
-                emit(FormatRangeDecimal(value, width));
+                if (visit(FormatRangeDecimal(value, width)))
+                    return true;
             if (end is not null)
-                return;
+                return false;
             current = RubyValue.FromInteger(limit, integerClass);
         }
 
@@ -140,9 +148,11 @@ public sealed partial class RubyInterpreter
         // condition, so only false (VALUE zero) terminates the finite walk.
         while (end is null || InvokeEnumerableProtocol(current, comparison, [last], null).Reference != rubyFalse)
         {
-            emit(FormatRangeDecimal(RangeDecimalInteger(current), width));
+            if (visit(FormatRangeDecimal(RangeDecimalInteger(current), width)))
+                return true;
             current = InvokeEnumerableProtocol(current, "succ", [], null);
         }
+        return false;
     }
 
     private BigInteger RangeDecimalInteger(RubyValue value)

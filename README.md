@@ -10,31 +10,41 @@ DotRuby is my personal experiment in building a Ruby interpreter on .NET. It’s
 
 ## Current status
 
-Source snapshot `4fb9335`, verified on December 4, 2026.
+Source snapshot `04de149`, verified on December 8, 2026.
 
-**Ruby support.** DotRuby runs a subset of Ruby that includes classes and modules, blocks and lambdas, exceptions, and some forms of pattern matching. Core coverage includes integers, floats, strings, arrays, hashes, and many `Enumerable` methods. Range iteration supports integers, strings, and symbols. Regular expressions are still missing.
+**Ruby support.** DotRuby runs a subset of Ruby that includes classes and modules, blocks and lambdas, exceptions, and some forms of pattern matching. Regular expressions are still missing.
+
+This release adds more `Integer`, `Float`, and `Numeric` methods, including integer bit length, adjacent floating-point values, and numeric predicates. It extends `Range` construction, equality, membership, and overlap checks and improves string representations for arrays, hashes, and ranges. It also fixes keyword forwarding in `Enumerable#find` and `Enumerable#detect` and method ordering across successive module prepends.
 
 **Standard library.** DotRuby can load Ruby source through `require` and `require_relative`. The upstream `base64` library runs from source and passes the selected RubySpec checks. Broader standard-library support is still in progress.
 
 ### Tests
 
-The Release build passed 12,468 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/4fb9335/tests.md)
+The Release build passed 14,098 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/04de149/tests.md)
 
 | Suite | Passed |
 | --- | ---: |
-| Interpreter tests | 12,084 |
+| Interpreter tests | 13,714 |
 | RubySpec language | 225 |
 | RubySpec core | 81 |
 | RubySpec standard library (`base64`) | 78 |
 
 ### Benchmarks
 
-Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/4fb9335/benchmarks.md)
+Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/04de149/benchmarks.md)
 
 | Suite | DotRuby time / CRuby time | Within 5× |
 | --- | ---: | ---: |
-| Full process runs | 1.84×–3.14× | 8 of 8 |
-| Prepared scripts | 0.94×–40.42× | 10 of 48 |
+| Full process runs | 1.71×–3.26× | 8 of 8 |
+| Prepared scripts | 1.07×–43.75× | 11 of 48 |
+
+## Third-party notices
+
+- **Prism 1.6.0** is the native Ruby parser. Copyright 2022–present, Shopify Inc. The bundled UTF-8 decoder retains Bjoern Hoehrmann’s copyright notice. [MIT license](Parser/Prism/LICENSE.md), [decoder notice](Parser/Prism/src/encoding.c#L2214).
+- **CRuby and Unicode** provide the data used to derive the Unicode 15.0 casing tables. [CRuby license](Interpreter/Unicode/CRuby-COPYING.txt), [two-clause BSD license](Interpreter/Unicode/CRuby-BSDL.txt), [CRuby legal notices (including Onigmo and Oniguruma)](Interpreter/Unicode/CRuby-LEGAL.txt), [Unicode data license](Interpreter/Unicode/UNICODE-LICENSE.txt).
+- **RubySpec** supplies selected tests for Ruby [3.3.14](RubySpec.Tests/Upstream/3.3.14/LICENSE), [3.4.13](RubySpec.Tests/Upstream/3.4.13/LICENSE), and [4.0.10](RubySpec.Tests/Upstream/4.0.10/LICENSE). The linked MIT notices accompany the imported tests.
+- **Ruby Base64** is bundled with the RubySpec fixtures. The license texts accompany each copy. Ruby 3.3.14 [COPYING](RubySpec.Tests/Upstream/3.3.14/stdlib/base64/COPYING) and [BSDL](RubySpec.Tests/Upstream/3.3.14/stdlib/base64/BSDL). Ruby 3.4.13 [LICENSE](RubySpec.Tests/Upstream/3.4.13/stdlib/base64/LICENSE.txt). Ruby 4.0.10 [COPYING](RubySpec.Tests/Upstream/4.0.10/stdlib/base64/COPYING) and [BSDL](RubySpec.Tests/Upstream/4.0.10/stdlib/base64/BSDL).
+- The test projects restore [xUnit.net 2.9.0](https://www.nuget.org/packages/xunit/2.9.0) and its [Visual Studio runner 2.8.2](https://www.nuget.org/packages/xunit.runner.visualstudio/2.8.2) under Apache-2.0, and [Microsoft.NET.Test.Sdk 17.11.1](https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/17.11.1) under MIT.
 
 ## Support
 

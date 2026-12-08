@@ -118,8 +118,9 @@ public sealed partial class RubyInterpreter
     {
         if (result.HasSameIdentity(nil)) throw ComparisonError(left, right);
         if (result.IsInteger) return result.Integer.Sign;
-        if (IsTruthy(InvokeEnumerableProtocol(result, ">", [RubyValue.FromInteger(0, integerClass)], null))) return 1;
-        return IsTruthy(InvokeEnumerableProtocol(result, "<", [RubyValue.FromInteger(0, integerClass)], null)) ? -1 : 0;
+        var zero = RubyValue.FromInteger(0, integerClass);
+        if (IsTruthy(InvokeComparisonMethod(result, ">", zero))) return 1;
+        return IsTruthy(InvokeComparisonMethod(result, "<", zero)) ? -1 : 0;
     }
 
     private int OptimizedArrayComparison(RubyValue left, RubyValue right)

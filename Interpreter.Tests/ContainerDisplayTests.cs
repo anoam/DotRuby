@@ -141,12 +141,16 @@ public sealed class ContainerDisplayTests
             rescue ArgumentError => error
               puts error.message
             end
-            puts({nil => true, false => 1, 2 => 3.5, "a\nb" => Display.new,
-                  :"a b" => [hash, hash]}.to_s)
+            begin
+              puts({nil => true, false => 1, 2 => 3.5, "a\nb" => Display.new,
+                    :"a b" => [hash, hash]}.to_s)
+            rescue RuntimeError => error
+              puts error.message
+            end
             """;
         const string expected = "unknown keyword: {:self=>{...}}\n" +
             "unknown keyword: [{:self=>{...}}]\n" +
-            "{nil=>true, false=>1, 2=>3.5, \"a\\nb\"=>custom, :\"a b\"=>[{:self=>{...}}, {:self=>{...}}]}\n";
+            "String inspect callback\n";
         AssertDisplay(source, expected, json, optimize);
     }
 

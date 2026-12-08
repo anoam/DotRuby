@@ -45,8 +45,7 @@ public sealed partial class RubyInterpreter
             var end = range.End.Reference == nil ? -1 : StringByteIndex(range.End);
             if (start < 0) start += size;
             if (start < 0 || start > size)
-                throw new RubyRaisedException(new RubyException(rangeErrorClass,
-                    $"{StringWriteRangeInspect(range)} out of range"), -1);
+                throw OutOfRange(range);
             if (end < 0) end += size;
             if ((!range.ExcludesEnd || range.End.Reference == nil) && end < long.MaxValue) end++;
             end = Math.Min(end, size);
@@ -60,21 +59,6 @@ public sealed partial class RubyInterpreter
         }
         UpdateStringCharacters(text, start, length, arguments[^1]);
         return arguments[^1];
-    }
-
-    private string StringWriteRangeInspect(RubyRange range)
-    {
-        if (range.LookupClass.FindMethod("inspect") is { } inspect)
-            return ConvertToString(inspect.Invoke(range, [])).Value;
-        string Endpoint(RubyValue value)
-        {
-            if (value.Reference == nil) return "";
-            if (GetLookupClass(value).FindMethod("inspect") is { } method)
-                return ConvertToString(method.Invoke(value, [])).Value;
-            if (value.IsInteger) return value.Integer.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return ConvertToString(value).Value;
-        }
-        return Endpoint(range.Start) + (range.ExcludesEnd ? "..." : "..") + Endpoint(range.End);
     }
 
     private void UpdateStringCharacters(RubyString text, long start, long length, RubyValue value)

@@ -249,7 +249,8 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     // Association callbacks run under native checked iteration. Keep this
     // distinct from ordinary Entries/Find lifetime protection, which permits
     // insertion. Nested associations restore the outer error factory on exit.
-    internal IEnumerable<(RubyValue Key, RubyValue Value)> CheckedEntries(Func<Exception> insertionError)
+    internal IEnumerable<(RubyValue Key, RubyValue Value)> CheckedEntries(Func<Exception> insertionError,
+        Func<Exception>? representationError = null)
     {
         var originalRepresentation = hasStAssociationLookup;
         var previousError = checkedInsertionError;
@@ -270,7 +271,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
                 yield return (entry.Key, entry.Value);
                 // Direct tally updates can convert AR to ST during a callback.
                 // Native foreach detects that conversion only on callback return.
-                CheckIterationRepresentation(originalRepresentation);
+                CheckIterationRepresentation(originalRepresentation, representationError);
             }
         }
         finally
@@ -295,10 +296,10 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         return false;
     }
 
-    private void CheckIterationRepresentation(bool originalRepresentation)
+    private void CheckIterationRepresentation(bool originalRepresentation, Func<Exception>? representationError = null)
     {
         if (originalRepresentation != hasStAssociationLookup)
-            throw representationChangedError!();
+            throw (representationError ?? representationChangedError)!();
     }
 
     internal bool TryAssociationFast(RubyValue query, Func<RubyValue, RubyValue, bool> equal,
@@ -402,14 +403,14 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     // callback, but never resurrect an entry removed by that callback.
     internal void MergeEntry(RubyValue key, RubyValue value,
         Func<RubyValue, RubyValue, RubyValue, RubyValue>? conflict,
-        Func<Exception>? insertionError)
+        Func<Exception>? insertionError, Func<Exception>? writeError = null)
     {
         var hash = KeyHash(key);
         var entry = Find(key, hash);
         if (entry is null)
         {
             if (checkedIterationDepth != 0)
-                throw checkedInsertionError!();
+                throw (writeError ?? checkedInsertionError)!();
             // Native AR-to-ST conversion rehashes its existing keys before
             // inserting the ninth. This observes live subclass key bytes and
             // coderanges without invoking Ruby String#hash overrides.
@@ -429,7 +430,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         if (entry is null)
         {
             if (checkedIterationDepth != 0)
-                throw checkedInsertionError!();
+                throw (writeError ?? checkedInsertionError)!();
             // rb_obj_class (nominal class), unlike the raw class used by eql?,
             // ignores a singleton class. String subclasses remain live keys.
             if (!ComparesByIdentity && key.Reference is RubyString { IsFrozen: false, Class: RubyStringClass stringClass } text)

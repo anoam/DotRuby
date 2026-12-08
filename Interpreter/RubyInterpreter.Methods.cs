@@ -100,6 +100,15 @@ public sealed partial class RubyInterpreter
         if (!type.SupportsOrdinaryAllocation)
             throw new RubyExecutionException($"Allocation for {type.Name} is unsupported.");
 
+        if (IsAncestor(type, rangeClass))
+        {
+            if (type.IsSingletonClass)
+                throw CreateBinaryMessageError(typeErrorClass, "can't create instance of singleton class", block);
+            var range = RubyRange.Allocate(type, nil);
+            InvokeRangeMethod(range, "initialize", arguments, block, null, null, null);
+            return range;
+        }
+
         RubyObject instance = IsAncestor(type, hashClass)
             ? new RubyHash(type, StringHashKeysEqual)
             : new RubyObject(type);
@@ -126,6 +135,11 @@ public sealed partial class RubyInterpreter
         RubyMethod? implementation = null;
         implementation = new RubyMethod(isPrivate || moduleFunction, (receiver, arguments, block, entry, _, _) =>
         {
+            var binding = pendingProtocolBinding;
+            if (binding is { } requested && requested.Method.HasSameImplementation(implementation!))
+                pendingProtocolBinding = null;
+            else
+                binding = null;
             int? nativeSplatCount = null;
             if (pendingRestAllocation is { } pending && pending.Method.HasSameImplementation(implementation!))
             {
@@ -178,7 +192,7 @@ public sealed partial class RubyInterpreter
                     .Select(keyword => keyword.Name).ToArray();
                 if (requiredKeywords.Length > 0)
                     expected += $"; required keyword{(requiredKeywords.Length == 1 ? "" : "s")}: {string.Join(", ", requiredKeywords)}";
-                throw ArgumentError(arguments.Length, expected);
+                throw MethodBindingError($"wrong number of arguments (given {arguments.Length}, expected {expected})", binding);
             }
 
             if (hasOnlyRequiredParameters)
@@ -189,7 +203,7 @@ public sealed partial class RubyInterpreter
                 return ExecuteReturnBoundary(method.Body, requiredFrame);
             }
 
-            var remainingKeywords = ValidateKeywords(parameters, suppliedKeywords);
+            var remainingKeywords = ValidateKeywords(parameters, suppliedKeywords, binding);
             var middle = arguments[parameters.Required.Length..(arguments.Length - parameters.Post.Length)];
             var optionalCount = Math.Min(parameters.Optional.Length, middle.Length);
             var rest = parameters.HasRest ? middle[optionalCount..].ToArray() : null;
@@ -362,17 +376,27 @@ public sealed partial class RubyInterpreter
         return hash;
     }
 
-    private RubyHash? ValidateKeywords(MethodParameters parameters, RubyHash? supplied)
+    private RubyRaisedException MethodBindingError(string text, (RubyMethod Method, RubyBlock? CallerBlock)? binding)
+    {
+        if (binding is not { } nativeCall)
+            return ArgumentError(text);
+        var encoding = System.Text.Ascii.IsValid(text) ? binaryEncoding : utf8Encoding;
+        return new RubyRaisedException(CreateException(argumentErrorClass, [new RubyString(stringClass, encoding, text)],
+            nativeCall.CallerBlock), -1);
+    }
+
+    private RubyHash? ValidateKeywords(MethodParameters parameters, RubyHash? supplied,
+        (RubyMethod Method, RubyBlock? CallerBlock)? binding)
     {
         if (parameters.RejectKeywords && supplied is { Count: > 0 })
-            throw KeywordError("no keywords accepted");
+            throw MethodBindingError("no keywords accepted", binding);
 
         List<string>? missing = null;
         foreach (var keyword in parameters.Keywords)
             if (keyword.Default is null && (supplied?.Get(InternSymbol(keyword.Name)).IsUnset ?? true))
                 (missing ??= []).Add($":{keyword.Name}");
         if (missing is not null)
-            throw KeywordError(KeywordList("missing", missing));
+            throw MethodBindingError(KeywordList("missing", missing), binding);
 
         if (parameters.HasKeywordRest && supplied is not null && parameters.Keywords.Length == 0)
             return supplied.Copy();
@@ -392,7 +416,7 @@ public sealed partial class RubyInterpreter
                 remaining.Set(key, value);
         }
         if (unknown is not null)
-            throw KeywordError(KeywordList("unknown", unknown));
+            throw MethodBindingError(KeywordList("unknown", unknown), binding);
         return remaining;
     }
 
@@ -456,6 +480,10 @@ public sealed partial class RubyInterpreter
                 $"can't modify frozen {type}: {text}"), offset);
         }
 
+        if (instance is RubyRange { IsFrozen: true })
+            throw FrozenRangeError(instance, null, offset);
+        if (instance is RubyClass singleton)
+            singleton.CheckSingletonMutable(methodTable: false);
         instance.WriteInstanceVariable(name, value);
     }
 }

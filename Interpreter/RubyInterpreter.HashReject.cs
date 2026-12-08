@@ -27,6 +27,9 @@ public sealed partial class RubyInterpreter
         return hash.Count == count ? nil : receiver;
     }
 
+    private RubyRaisedException HashInsertionError(RubyBlock? block) =>
+        CreateBinaryMessageError(runtimeErrorClass, "can't add a new key into hash during iteration", block);
+
     private Exception HashRejectInsertionError() => new RubyRaisedException(
         new RubyException(runtimeErrorClass, "can't add a new key into hash during iteration"), -1);
 }

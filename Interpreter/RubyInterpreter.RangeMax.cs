@@ -22,7 +22,7 @@ public sealed partial class RubyInterpreter
                 throw new RubyRaisedException(new RubyException(rangeErrorClass,
                     "cannot get the maximum of beginless range with custom comparison method"), -1);
 
-            return InvokeRangeSuper(receiver, "max", arguments, block, owner, sourceContext, definitionPolicy);
+            return InvokeRangeMethod(receiver, "max", arguments, block, owner, sourceContext, definitionPolicy);
         }
 
         var sign = beginless ? -1 : OptimizedArrayComparison(start, end);

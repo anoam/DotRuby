@@ -40,8 +40,10 @@ public sealed partial class RubyInterpreter
         return result;
     }
 
+    private const string HashRepresentationChangedMessage = "hash representation was changed during iteration";
+
     private RubyRaisedException HashRepresentationChangedDuringIteration() =>
-        new(new RubyException(runtimeErrorClass, "hash representation was changed during iteration"), -1);
+        new(new RubyException(runtimeErrorClass, HashRepresentationChangedMessage), -1);
 
     private RubyHash MandatoryTallyHash(RubyValue value)
     {
@@ -63,8 +65,8 @@ public sealed partial class RubyInterpreter
     private void CheckHashMutable(RubyHash hash)
     {
         if (!hash.IsFrozen) return;
-        var description = InspectFrozenArrayValue(hash, new(ReferenceEqualityComparer.Instance));
+        var description = InspectValue(hash);
         throw new RubyRaisedException(new RubyException(frozenErrorClass,
-            $"can't modify frozen {hash.LookupClass.Name}: {description}"), -1);
+            InspectDiagnostic($"can't modify frozen {hash.LookupClass.Name}: ", description)), -1);
     }
 }

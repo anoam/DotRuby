@@ -69,9 +69,12 @@ public sealed partial class RubyInterpreter
         return new RubyArray(arrayClass, entries).WithNativeCapacity(count);
     }
 
+    private bool IntegerLessIsBasic() =>
+        integerClass.FindMethod("<") is { } less && less.Method.HasSameImplementation(nativeIntegerLess);
+
     private bool IntegerRangeLastLengthIsNegative(BigInteger length)
     {
-        if (integerClass.FindMethod("<") is { } less && less.Method.HasSameImplementation(nativeIntegerLess))
+        if (IntegerLessIsBasic())
             return length.Sign < 0;
 
         var value = RubyValue.FromInteger(length, integerClass);

@@ -6,9 +6,25 @@ public sealed partial class RubyInterpreter
     // left-to-right == dispatch. Public RubyValue.HasSameIdentity keeps its
     // managed tagged-integer/reference contract.
     private bool NativeEqual(RubyValue left, RubyValue right) =>
-        NativeValueIdentity(left, right) || IsTruthy(InvokeCoercionMessage(left, "==", [right]));
+        NativeValueIdentity(left, right) || IsTruthy(InvokeComparisonMethod(left, "==", right));
 
-    private readonly List<(bool CaseEquality, RubyValue Numeric, RubyValue Other)> comparingNumericEquality = [];
+    // MRI indexes these recursion tables by method ID. A callback can change
+    // lookup and enter a different native body for the same ordered pair.
+    private readonly HashSet<EqualityPair> equalPairs = [];
+    private readonly HashSet<EqualityPair> eqlPairs = [];
+    private readonly HashSet<EqualityPair> caseEqualPairs = [];
+
+    private readonly record struct EqualityPair(RubyValue Left, RubyValue Right)
+    {
+        public bool Equals(EqualityPair other) =>
+            NativeValueIdentity(Left, other.Left) && NativeValueIdentity(Right, other.Right);
+
+        public override int GetHashCode() => HashCode.Combine(IdentityHash(Left), IdentityHash(Right));
+
+        private static int IdentityHash(RubyValue value) => value.IsSmallInteger ? value.SmallInteger.GetHashCode() :
+            value.Reference is RubyFloat number ? BitConverter.DoubleToInt64Bits(number.Value).GetHashCode() :
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value.Reference!);
+    }
 
     // rb_int_equal/flo_eq back independent == and === entries. Keep exact
     // builtin comparisons before private-capable reverse equality; both entry
@@ -41,14 +57,13 @@ public sealed partial class RubyInterpreter
 
         // numeric.c num_funcall1 guards the ordered VALUE pair, rather than
         // accepting a recursive match or waiting for a general stack limit.
-        foreach (var pair in comparingNumericEquality)
-            if (pair.CaseEquality == caseEquality && NativeValueIdentity(pair.Numeric, receiver) &&
-                NativeValueIdentity(pair.Other, other))
-                throw new RubyRaisedException(new RubyException(nameErrorClass,
-                    ConvertToString(other).Value + "==" + ConvertToString(receiver).Value), -1);
-        comparingNumericEquality.Add((caseEquality, receiver, other));
+        var active = caseEquality ? caseEqualPairs : equalPairs;
+        var pair = new EqualityPair(receiver, other);
+        if (!active.Add(pair))
+            throw new RubyRaisedException(new RubyException(nameErrorClass,
+                ConvertToString(other).Value + "==" + ConvertToString(receiver).Value), -1);
         try { return ReverseNativeEqual(other, receiver); }
-        finally { comparingNumericEquality.RemoveAt(comparingNumericEquality.Count - 1); }
+        finally { active.Remove(pair); }
     }
 
     private RubyValue StringEquals(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -69,13 +84,13 @@ public sealed partial class RubyInterpreter
 
     // Inverse capability protocols can recurse entirely through native methods,
     // without bytecode entry to enforce the usual Ruby stack boundary.
-    private RubyValue ReverseNativeEqual(RubyValue right, RubyValue left)
+    private RubyValue ReverseNativeEqual(RubyValue right, RubyValue left, bool eql = false)
     {
         if (coercionDepth >= MaximumCoercionDepth ||
             !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw SystemStackError();
         coercionDepth++;
-        try { return Boolean(NativeEqual(right, left)); }
+        try { return Boolean(eql ? NativeEql(right, left) : NativeEqual(right, left)); }
         finally { coercionDepth--; }
     }
 
@@ -100,8 +115,11 @@ public sealed partial class RubyInterpreter
         if (left.Reference is not RubyFloat a || right.Reference is not RubyFloat b)
             return false;
         var raw = (ulong)BitConverter.DoubleToInt64Bits(a.Value);
-        if (raw != (ulong)BitConverter.DoubleToInt64Bits(b.Value))
-            return false;
+        return raw == (ulong)BitConverter.DoubleToInt64Bits(b.Value) && IsNativeFlonum(raw);
+    }
+
+    private static bool IsNativeFlonum(ulong raw)
+    {
         // Pinned 64-bit CRuby numeric.h rb_float_new_inline: identical
         // immediate flonums have VALUE identity even as distinct CLR objects.
         // -0, the reserved encoding, extremes, infinities and NaNs are heap

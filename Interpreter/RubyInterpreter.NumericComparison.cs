@@ -4,6 +4,44 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
+    private readonly CatchScope comparableEqualityCatch = new(default, null);
+    private bool insideOuterEquality;
+
+    private RubyValue InvokeComparisonMethod(RubyValue receiver, string name, RubyValue other) =>
+        InvokeRangeMethod(receiver, name, [other], null, null, null, null, initializeArityError: true);
+
+    private RubyValue ComparableEqual(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (arguments.Length != 1)
+            throw CreateBinaryMessageError(argumentErrorClass,
+                $"wrong number of arguments (given {arguments.Length}, expected 1)", block);
+        var other = arguments[0];
+        if (NativeValueIdentity(receiver, other)) return rubyTrue;
+
+        // MRI's paired_outer throws to the outermost comparison, including when
+        // an inner pair repeats. The throw passes through Ruby rescue and runs ensure.
+        CheckNumericComparisonStack();
+        var outermost = !insideOuterEquality;
+        var pair = new EqualityPair(receiver, other);
+        if (!equalPairs.Add(pair))
+            return outermost ? rubyFalse : throw new ThrowExit(comparableEqualityCatch, nil);
+        insideOuterEquality = true;
+        RubyValue result;
+        try { result = InvokeComparisonMethod(receiver, "<=>", other); }
+        catch (ThrowExit exit) when (outermost && ReferenceEquals(exit.Target, comparableEqualityCatch))
+        {
+            return rubyFalse;
+        }
+        finally
+        {
+            equalPairs.Remove(pair);
+            insideOuterEquality = !outermost;
+        }
+
+        // rb_cmpint can re-enter equality after the comparison pair has been removed.
+        return Boolean(result.Reference != nil && ArrayComparisonSign(result, receiver, other) == 0);
+    }
+
     private RubyValue NumericRelation(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool greater)
     {
         if (arguments.Length != 1) throw ArgumentError(arguments.Length, "1");
@@ -60,11 +98,14 @@ public sealed partial class RubyInterpreter
 
     private RubyRaisedException ComparisonError(RubyValue left, RubyValue right)
     {
-        var name = right.IsSmallInteger || right.Reference is RubyFloat or RubySymbol ||
+        RubyValue name = right.IsSmallInteger || right.Reference is RubyFloat or RubySymbol ||
             right.Reference == nil || right.Reference == rubyTrue || right.Reference == rubyFalse
-            ? InspectFrozenArrayValue(right, new(ReferenceEqualityComparer.Instance))
-            : right.GetClass(integerClass).Name;
-        return ArgumentError($"comparison of {left.GetClass(integerClass).Name} with {name} failed");
+            ? InspectValue(right)
+            : right.GetClass(integerClass);
+        var message = InspectDiagnostic("comparison of ", ObjectAsString(left.GetClass(integerClass)), " with ");
+        AppendBufferString(message, ObjectAsString(name));
+        AppendBytes(message, " failed"u8, message.Encoding);
+        return new RubyRaisedException(CreateException(argumentErrorClass, [message], objectClass.FrameBlocks.Current), -1);
     }
 
     private RubyValue NumericCoerce(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -97,18 +138,27 @@ public sealed partial class RubyInterpreter
         if (value.Reference is RubyFloat) return value;
         if (value.IsInteger) return new RubyFloat(floatClass, AdditionIntegerDouble(value));
         if (value.Reference is RubyString text) return new RubyFloat(floatClass, StrictNumericCoercionString(text));
-        var name = value.Reference == nil || value.Reference == rubyTrue || value.Reference == rubyFalse
-            ? CoerceOperandName(value) : value.GetClass(integerClass).Name;
+        var block = objectClass.FrameBlocks.Current;
         if (value.Reference == nil || value.Reference == rubyTrue || value.Reference == rubyFalse)
-            throw ClassTypeError(-1, $"can't convert {name} into Float");
+            throw CreateBinaryMessageError(typeErrorClass, $"can't convert {CoerceOperandName(value)} into Float", block);
         CheckNumericComparisonStack();
         coercionDepth++;
         try
         {
-            var converted = CheckNativeProtocol(value, "to_f", []);
-            if (converted.IsUnset) throw ClassTypeError(-1, $"can't convert {name} into Float");
-            return converted.Reference is RubyFloat ? converted : throw ClassTypeError(-1,
-                $"can't convert {name} to Float ({name}#to_f gives {converted.GetClass(integerClass).Name})");
+            var converted = CheckNativeProtocol(value, "to_f", [], refreshDirectLookup: true, initializeArityError: true);
+            if (converted.Reference is RubyFloat)
+                return converted;
+            var type = value.GetClass(integerClass);
+            var message = InspectDiagnostic("can't convert ", ObjectAsString(type),
+                converted.IsUnset ? " into Float" : " to Float (");
+            if (!converted.IsUnset)
+            {
+                AppendBufferString(message, ObjectAsString(type));
+                AppendBytes(message, "#to_f gives "u8, message.Encoding);
+                AppendBufferString(message, ObjectAsString(converted.GetClass(integerClass)));
+                AppendBytes(message, ")"u8, message.Encoding);
+            }
+            throw new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
         }
         finally { coercionDepth--; }
     }

@@ -2,7 +2,6 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private readonly HashSet<(RubyArray, RubyArray)> comparingArrays = [];
     private readonly HashSet<RubyObject> inspectingFrozenArrays = new(ReferenceEqualityComparer.Instance);
 
     private RubyValue ArraySlice(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -313,59 +312,16 @@ public sealed partial class RubyInterpreter
         if (!((RubyArray)receiver.Reference!).IsFrozen)
             return;
         var className = receiver.Reference.LookupClass.Name;
-        string description;
+        RubyString description;
         if (!inspectingFrozenArrays.Add(receiver.Reference))
-            description = " ...";
+            description = stringClass.CreateAsciiString([], " ...");
         else
         {
-            try { description = InspectFrozenArrayValue(receiver, new(ReferenceEqualityComparer.Instance)); }
+            try { description = InspectValue(receiver); }
             finally { inspectingFrozenArrays.Remove(receiver.Reference); }
         }
         throw new RubyRaisedException(new RubyException(frozenErrorClass,
-            $"can't modify frozen {className}: {description}"), -1);
-    }
-
-    private string InspectFrozenArrayValue(RubyValue value, HashSet<RubyObject> active)
-    {
-        // rb_error_frozen_object uses rb_inspect, including private overrides.
-        if (GetLookupClass(value).FindMethod("inspect") is not null)
-            return ConvertToString(InvokeCoercionMessage(value, "inspect", [])).Value;
-        if (value.Reference is RubyHash hash)
-        {
-            if (!active.Add(hash))
-                return "{...}";
-            try
-            {
-                // Generic Hash iteration mutation guards remain a separate
-                // contract; snapshot here prevents managed iterator failures.
-                return $"{{{string.Join(", ", hash.Entries.ToArray().Select(entry =>
-                    $"{InspectFrozenArrayValue(entry.Key, active)}=>{InspectFrozenArrayValue(entry.Value, active)}"))}}}";
-            }
-            finally { active.Remove(hash); }
-        }
-        if (value.Reference is not RubyArray array)
-            return value.Reference switch
-            {
-                _ when value.IsInteger => value.Integer.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                RubyFloat number => RubyFloatClass.Format(number.Value),
-                RubyString text => RubyStringFormatter.Quote(text),
-                RubySymbol symbol => DescribeSymbol(symbol),
-                RubyModule module => module.Name,
-                _ when value.Reference == nil => "nil",
-                _ when value.Reference == rubyTrue => "true",
-                _ when value.Reference == rubyFalse => "false",
-                _ => Describe(value)
-            };
-        if (!active.Add(array))
-            return "[...]";
-        try
-        {
-            var items = new List<string>();
-            for (var index = 0; index < array.Count; index++)
-                items.Add(InspectFrozenArrayValue(array[index], active));
-            return $"[{string.Join(", ", items)}]";
-        }
-        finally { active.Remove(array); }
+            InspectDiagnostic($"can't modify frozen {className}: ", description)), -1);
     }
 
     private RubyValue ArrayDeleteAt(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -444,8 +400,8 @@ public sealed partial class RubyInterpreter
         if (left.Count != right.Count)
             return rubyFalse;
 
-        var pair = (left, right);
-        if (!comparingArrays.Add(pair))
+        var pair = new EqualityPair(receiver, arguments[0]);
+        if (!equalPairs.Add(pair))
             return rubyTrue;
 
         try
@@ -471,7 +427,7 @@ public sealed partial class RubyInterpreter
         }
         finally
         {
-            comparingArrays.Remove(pair);
+            equalPairs.Remove(pair);
         }
     }
 }

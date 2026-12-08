@@ -26,11 +26,7 @@ public sealed partial class RubyInterpreter
                 if (start < 0)
                     start += capturedCount;
                 if (start < 0)
-                {
-                    var selector = arguments[0];
-                    var description = InspectArrayWriteRange(selector);
-                    throw new RubyRaisedException(new RubyException(rangeErrorClass, $"{description} out of range"), -1);
-                }
+                    throw OutOfRange(arguments[0]);
                 if (finish < 0)
                     finish += capturedCount;
                 if ((!excluded || end.Reference == nil) && finish < long.MaxValue)
@@ -75,16 +71,6 @@ public sealed partial class RubyInterpreter
         else
             array.Splice((int)start, (int)length, replacement.Elements, nil);
         return value;
-    }
-
-    private string InspectArrayWriteRange(RubyValue selector)
-    {
-        if (GetLookupClass(selector).FindMethod("inspect") is not null || selector.Reference is not RubyRange range)
-            return InspectFrozenArrayValue(selector, new(ReferenceEqualityComparer.Instance));
-        string Endpoint(RubyValue value) => InspectFrozenArrayValue(value, new(ReferenceEqualityComparer.Instance));
-        var begin = range.Start.Reference == nil && range.End.Reference != nil ? "" : Endpoint(range.Start);
-        var end = range.End.Reference == nil && range.Start.Reference != nil ? "" : Endpoint(range.End);
-        return begin + (range.ExcludesEnd ? "..." : "..") + end;
     }
 
     private RubyArray? OptionalArrayReplacement(RubyValue value)

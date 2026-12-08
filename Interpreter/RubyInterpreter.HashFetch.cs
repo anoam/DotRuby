@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
@@ -27,23 +25,43 @@ public sealed partial class RubyInterpreter
         if (arguments.Length == 2)
             return arguments[1];
 
-        string description;
-        try { description = InspectFrozenArrayValue(key, new(ReferenceEqualityComparer.Instance)); }
-        // rb_protect(rb_inspect) suppresses Ruby exceptions, preserving their
-        // earlier effects, then rb_any_to_s supplies a bounded identity display.
-        catch (RubyRaisedException) { description = Describe(key); }
-        var characters = description.EnumerateRunes().ToArray();
-        if (characters.Length > 65)
-            description = string.Concat(characters.Take(62).Select(character => character.ToString())) + "...";
-        var message = "key not found: " + description;
-        var error = new RubyException(keyErrorClass, message)
+        RubyString description;
+        try { description = InspectValue(key); }
+        // hash.c protects rb_inspect from every Ruby nonlocal exit.
+        catch (Exception exit) when (exit is RubyRaisedException or ThrowExit or ReturnExit or
+            BlockBreak or LoopExit or LambdaExit or RetryExit or EnumerableIterationStop)
         {
-            RetainedMessage = new RubyString(stringClass,
-                message.All(character => character <= 127) ? binaryEncoding : utf8Encoding, message)
-        };
+            description = AnyObjectString(key);
+        }
+        var error = new RubyException(keyErrorClass, InspectDiagnostic("key not found: ", EllipsizeFetchKey(description)));
         error.WriteInstanceVariable("key", key);
         error.WriteInstanceVariable("receiver", receiver);
         throw new RubyRaisedException(error, -1);
+    }
+
+    private RubyString EllipsizeFetchKey(RubyString text)
+    {
+        const int limit = 65;
+        var bytes = text.Bytes;
+        if (bytes.Length <= limit)
+            return text;
+        var offset = 0;
+        for (var index = 0; index < limit && offset < bytes.Length; index++)
+            offset += StringCharacterWidth(bytes[offset..], text.Encoding);
+        if (offset == bytes.Length)
+            return text;
+        // rb_enc_step_back adjusts to the previous UTF-8 lead byte even for
+        // a malformed run of continuations.
+        for (var index = 0; index < 3 && offset > 0; index++)
+        {
+            offset--;
+            if (text.Encoding == utf8Encoding)
+                while (offset > 0 && (bytes[offset] & 0xC0) == 0x80)
+                    offset--;
+        }
+        var result = stringClass.CreateBytes(bytes[..offset].ToArray(), text.Encoding);
+        AppendBytes(result, "..."u8, result.Encoding);
+        return result;
     }
 
     private RubyValue KeyErrorAttribute(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, string name)

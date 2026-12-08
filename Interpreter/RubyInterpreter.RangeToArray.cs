@@ -15,19 +15,20 @@ public sealed partial class RubyInterpreter
                 throw new RubyRaisedException(new RubyException(rangeErrorClass,
                     "cannot convert endless range to an array"), -1);
 
-            return InvokeRangeSuper(receiver, name, [], block, owner, sourceContext, definitionPolicy);
+            return InvokeRangeMethod(receiver, name, [], block, owner, sourceContext, definitionPolicy);
         }) { Arity = 0 };
 
-    private RubyValue InvokeRangeSuper(RubyValue receiver, string name, ReadOnlySpan<RubyValue> arguments,
-        RubyBlock? block, AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy)
+    private RubyValue InvokeRangeMethod(RubyValue receiver, string name, ReadOnlySpan<RubyValue> arguments,
+        RubyBlock? block, AncestorEntry? after, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy,
+        bool initializeArityError = false)
     {
         var lookup = GetLookupClass(receiver);
-        // rb_call_super uses the current method's original name and starts
-        // after its actual owner, with no visibility check on the next entry.
-        if (lookup.FindMethod(name, after: owner) is { } next)
-            return next.Invoke(receiver, arguments, block, sourceContext, definitionPolicy);
+        // Both rb_funcall and rb_call_super accept private methods. Only super
+        // starts after the entry that owns the executing Range method.
+        if (lookup.FindMethod(name, after) is { } next)
+            return InvokeProtocolHook(next, receiver, arguments, initializeArityError, block, sourceContext, definitionPolicy);
 
-        rangeMethodMissingIsSuper = true;
+        rangeMethodMissingIsSuper = after is not null;
         var missing = lookup.FindMethod("method_missing");
         if (missing is not { } hook || hook.Method.HasSameImplementation(defaultMethodMissing))
             throw RangeMethodMissingError(receiver, name);
@@ -41,7 +42,7 @@ public sealed partial class RubyInterpreter
         // reason belongs to the execution context and survives nested calls.
         var previous = pendingRangeMethodMissing;
         pendingRangeMethodMissing = (receiver, symbol);
-        try { return hook.Invoke(receiver, missingArguments, block, sourceContext, definitionPolicy); }
+        try { return InvokeProtocolHook(hook, receiver, missingArguments, initializeArityError, block, sourceContext, definitionPolicy); }
         finally { pendingRangeMethodMissing = previous; }
     }
 

@@ -8,8 +8,8 @@ internal sealed class RubyKernelModule : RubyModule
     private readonly Func<RubyValue, SourceContext?, bool, RubyValue> requireFeature;
     private readonly Func<int, string, RubyRaisedException> argumentError;
 
-    internal RubyKernelModule(RubyClass moduleClass, RubyStringClass stringClass, RubyObject nil,
-        TextWriter output, Func<RubyValue, RubyString> convertToString, Func<RubyValue, string> describe,
+    internal RubyKernelModule(RubyClass moduleClass, RubyObject nil,
+        TextWriter output, Func<RubyValue, RubyString> convertToString, RubyMethodBody objectToString,
         Func<RubyValue, SourceContext?, bool, RubyValue> requireFeature,
         Func<int, string, RubyRaisedException> argumentError)
         : base("Kernel", moduleClass)
@@ -20,8 +20,7 @@ internal sealed class RubyKernelModule : RubyModule
         this.requireFeature = requireFeature;
         this.argumentError = argumentError;
         DefineMethod("puts", new RubyMethod(true, (_, arguments) => Puts(arguments)));
-        DefineMethod("to_s", new RubyMethod(false, (receiver, arguments) =>
-            stringClass.CreateString(arguments, describe(receiver))));
+        DefineMethod("to_s", new RubyMethod(false, objectToString) { Arity = 0 });
         DefineMethod("loop", new RubyMethod(true, Loop));
         DefineMethod("require", new RubyMethod(true, Require));
         DefineMethod("require_relative", new RubyMethod(true, RequireRelative));

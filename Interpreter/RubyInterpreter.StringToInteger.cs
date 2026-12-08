@@ -8,19 +8,41 @@ public sealed partial class RubyInterpreter
     private RubyValue StringToInteger(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
     {
         if (arguments.Length > 1) throw ArgumentError(arguments.Length, "0..1");
-        var radix = 10;
-        if (!arguments.IsEmpty)
-        {
-            // NUM2INT is NUM2LONG followed by a signed C int range check.
-            // Complete the callback and both checks before observing the String.
-            var number = StringByteIndex(arguments[0]);
-            if (number < int.MinValue || number > int.MaxValue)
-                throw new RubyRaisedException(new RubyException(rangeErrorClass,
-                    $"integer {number.ToString(CultureInfo.InvariantCulture)} too {(number < 0 ? "small" : "big")} to convert to `int'"), -1);
-            radix = (int)number;
-            if (radix < 0) throw ArgumentError($"invalid radix {radix}");
-        }
+        var radix = arguments.IsEmpty ? 10 : NarrowToNativeInt(StringByteIndex(arguments[0]));
+        if (radix < 0) throw ArgumentError($"invalid radix {radix}");
         return ParseStringInteger((RubyString)receiver.Reference!, radix);
+    }
+
+    // NUM2INT first converts to a signed long, then checks the C int range.
+    private int NarrowToNativeInt(long number)
+    {
+        if (number < int.MinValue || number > int.MaxValue)
+            throw new RubyRaisedException(new RubyException(rangeErrorClass,
+                $"integer {number.ToString(CultureInfo.InvariantCulture)} too {(number < 0 ? "small" : "big")} to convert to `int'"), -1);
+        return (int)number;
+    }
+
+    private RubyValue IntegerToString(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    {
+        if (arguments.Length > 1) throw ArgumentError(arguments.Length, "0..1");
+        var radix = arguments.IsEmpty ? 10 : NarrowToNativeInt(ConvertToNativeLong(arguments[0], checkConversionProtocol: true));
+        if (radix is < 2 or > 36) throw ArgumentError($"invalid radix {radix}");
+        var value = receiver.Integer;
+        if (radix == 10)
+            return stringClass.CreateAsciiString([], value.ToString(CultureInfo.InvariantCulture));
+
+        const string digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+        var magnitude = BigInteger.Abs(value);
+        var reversed = new List<char>();
+        do
+        {
+            magnitude = BigInteger.DivRem(magnitude, radix, out var digit);
+            reversed.Add(digits[(int)digit]);
+        } while (!magnitude.IsZero);
+        if (value.Sign < 0)
+            reversed.Add('-');
+        reversed.Reverse();
+        return stringClass.CreateAsciiString([], new string(reversed.ToArray()));
     }
 
     private RubyValue StringHex(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)

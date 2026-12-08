@@ -8,10 +8,18 @@ public class RubyException : RubyObject
         Message = message;
     }
 
+    internal RubyException(RubyClass rubyClass, RubyString message) : base(rubyClass)
+    {
+        RetainedMessage = message;
+    }
+
     private string message = "";
     public string Message { get => RetainedMessage?.Value ?? message; internal set => message = value; }
-    // Fetch diagnostics retain their native String encoding without changing the
-    // public host string contract or the existing generic Exception formatter.
+
+    internal string ExceptionDisplayMessage => RetainedMessage is { } retained &&
+        !retained.Encoding.TryGetText(retained.Bytes, out _) ? RubyStringFormatter.Quote(retained)[1..^1] : Message;
+
+    // Ruby keeps the bytes and tag, including data with no CLR text representation.
     internal RubyString? RetainedMessage { get; set; }
 }
 
@@ -20,17 +28,26 @@ public sealed class RubyNameError : RubyException
     internal RubyNameError(RubyClass rubyClass, string message, string name, RubyObject receiver)
         : base(rubyClass, message)
     {
-        Name = name;
-        Receiver = receiver;
+        this.name = name;
+        this.receiver = receiver;
     }
 
-    public string Name { get; }
-    public RubyObject Receiver { get; }
+    private string name;
+    private RubyObject receiver;
+    public string Name => name;
+    public RubyObject Receiver => receiver;
+
+    internal void SetNameAndReceiver(string? name, RubyObject? receiver)
+    {
+        this.name = name ?? "";
+        if (receiver is not null)
+            this.receiver = receiver;
+    }
 }
 
 public sealed class RubyRaisedException : Exception
 {
-    internal RubyRaisedException(RubyException error, int byteOffset) : base(error.Message)
+    internal RubyRaisedException(RubyException error, int byteOffset) : base(error.ExceptionDisplayMessage)
     {
         Error = error;
         ByteOffset = byteOffset;

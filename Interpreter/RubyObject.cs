@@ -20,6 +20,8 @@ public class RubyObject
 
     internal RubyClass GetOrCreateSingletonClass(Func<RubyClass> create) => singletonClass ??= create();
 
+    internal string[] SnapshotInstanceVariableNames() => instanceVariables?.Keys.ToArray() ?? [];
+
     internal RubyValue ReadInstanceVariable(string name) => instanceVariables?.GetValueOrDefault(name) ?? default;
 
     internal void WriteInstanceVariable(string name, RubyValue value) =>
@@ -54,25 +56,44 @@ public class RubyModule : RubyObject
     internal RubyModule(string name, RubyClass? rubyClass) : base(rubyClass)
     {
         Name = name;
+        FrameBlocks = rubyClass?.FrameBlocks ?? new RubyFrameBlocks();
         origin = new AncestorEntry(this);
         ancestors = [origin];
     }
 
     public string Name { get; }
+    internal RubyFrameBlocks FrameBlocks { get; }
 
     internal IEnumerable<string> OwnMethodNames => methods.Keys;
     internal IEnumerable<string> OwnConstantNames => constants.Keys;
 
-    internal void DefineMethod(string name, RubyMethod method)
-        => methods[name] = MethodEntry.Definition(method);
+    // A singleton class opened after its object froze inherits the write guards.
+    internal Func<bool, RubyRaisedException>? FrozenSingletonMutation { get; set; }
+    internal void CheckSingletonMutable(bool methodTable)
+    {
+        if (FrozenSingletonMutation is { } guard)
+            throw guard(methodTable);
+    }
 
-    internal void UndefineMethod(string name) => methods[name] = MethodEntry.Undefined;
+    internal void DefineMethod(string name, RubyMethod method)
+    {
+        CheckSingletonMutable(methodTable: true);
+        methods[name] = MethodEntry.Definition(method);
+    }
+
+    internal void UndefineMethod(string name)
+    {
+        CheckSingletonMutable(methodTable: true);
+        methods[name] = MethodEntry.Undefined;
+    }
 
     internal bool SetOwnMethodVisibility(string name, bool isPrivate)
     {
+        CheckSingletonMutable(methodTable: false);
         if (!methods.TryGetValue(name, out var entry) || entry.Kind != MethodEntryKind.Method)
             return false;
-        methods[name] = MethodEntry.Definition(entry.Method!.WithVisibility(isPrivate));
+        if (entry.Method!.IsPrivate != isPrivate)
+            methods[name] = MethodEntry.Definition(entry.Method.WithVisibility(isPrivate));
         return true;
     }
 
@@ -94,55 +115,105 @@ public class RubyModule : RubyObject
 
     internal bool TryGetOwnConstant(string name, out RubyValue value) => constants.TryGetValue(name, out value);
 
-    internal void SetConstant(string name, RubyValue value) => constants[name] = value;
+    internal void SetConstant(string name, RubyValue value)
+    {
+        CheckSingletonMutable(methodTable: false);
+        constants[name] = value;
+    }
 
     internal IEnumerable<AncestorEntry> Ancestors()
     {
         for (RubyModule? current = this; current is not null; current = (current as RubyClass)?.Superclass)
             foreach (var entry in current.ancestors)
-                yield return entry;
+                if (entry.Origin == entry)
+                    yield return entry;
     }
 
     internal void Include(RubyModule module) => AddMixin(module, prepend: false);
 
     internal void AddMixin(RubyModule module, bool prepend)
     {
+        CheckSingletonMutable(methodTable: true);
         if (module.ancestors.Any(entry => entry.Module == this))
             throw new RubyExecutionException($"cyclic {(prepend ? "prepend" : "include")} detected");
 
-        InsertMixin(module, prepend, origin);
-        foreach (var embedding in embeddings.ToArray())
-            embedding.Host!.InsertMixin(module, prepend, embedding, embedded: true);
+        if (prepend && ancestors[0] == origin)
+        {
+            InsertPrependHead(origin);
+            // Copies made before the first prepend acquire a head in place.
+            // Keep the method-bearing entry intact for active super calls.
+            for (var i = 0; i < embeddings.Count; i++)
+            {
+                var embedding = embeddings[i];
+                embeddings[i] = embedding.Host!.InsertPrependHead(embedding);
+            }
+        }
+
+        InsertMixin(module, prepend, ancestors[0]);
+        for (var i = embeddings.Count - 1; i >= 0; i--)
+        {
+            var embedding = embeddings[i];
+            var host = embedding.Host!;
+            var start = host.ancestors.IndexOf(embedding) + 1;
+            // A late include skips this entire copy if the requested module
+            // already occurs downstream, even when its dependencies are shared.
+            if (!prepend && (host.ancestors.FindIndex(start, entry => entry.Module == module) >= 0 ||
+                (host as RubyClass)?.Superclass?.Ancestors().Any(entry => entry.Module == module) == true))
+                continue;
+            host.InsertMixin(module, prepend, embedding, start);
+        }
     }
 
-    private void InsertMixin(RubyModule module, bool prepend, AncestorEntry anchor, bool embedded = false)
+    private AncestorEntry InsertPrependHead(AncestorEntry methodOrigin)
     {
-        var anchorIndex = ancestors.IndexOf(anchor);
-        var position = anchorIndex + (prepend ? 0 : 1);
-        // A late include starts at the embedded module's position in each host.
-        var searchStart = embedded && !prepend ? position : 0;
-        var searchEnd = prepend ? anchorIndex : ancestors.Count;
+        var head = new AncestorEntry(methodOrigin.Module, this, isPrependHead: true) { Origin = methodOrigin };
+        ancestors.Insert(ancestors.IndexOf(methodOrigin), head);
+        return head;
+    }
+
+    private void InsertMixin(RubyModule module, bool prepend, AncestorEntry head, int searchStart = 1)
+    {
+        var originIndex = ancestors.IndexOf(head.Origin);
+        var position = prepend ? searchStart : originIndex + 1;
+        var searchToEnd = !prepend || head == head.Origin;
+        var searchEnd = searchToEnd ? ancestors.Count : originIndex;
+        // A separate origin copy is also registered as an embedding when a module
+        // already has prepends at copy time. Its first prepend goes just after it.
+        var skipSearch = prepend && head == head.Origin;
+        Stack<(AncestorEntry Origin, AncestorEntry Head)>? pendingOrigins = null;
         foreach (var entry in module.ancestors)
         {
-            var duplicate = ancestors.FindIndex(searchStart, searchEnd - searchStart,
-                candidate => candidate.Module == entry.Module);
-            if (duplicate >= 0)
+            if (!skipSearch)
             {
-                // Preserve the position of shared dependencies already in the chain.
-                if (duplicate >= position)
-                    position = duplicate + 1;
-                continue;
+                var duplicate = ancestors.FindIndex(searchStart, searchEnd - searchStart, entry.SharesTable);
+                if (duplicate >= 0)
+                {
+                    if (duplicate >= position)
+                        position = duplicate + 1;
+                    continue;
+                }
+                if (searchToEnd && HasInheritedTable(entry))
+                    continue;
             }
 
-            if (!prepend && (this as RubyClass)?.Superclass?.Ancestors().Any(
-                    candidate => candidate.Module == entry.Module) == true)
-                continue;
-
-            var copy = new AncestorEntry(entry.Module, this);
+            skipSearch = false;
+            var copy = new AncestorEntry(entry.Module, this, entry.IsPrependHead);
             ancestors.Insert(position++, copy);
             searchEnd++;
             entry.Module.embeddings.Add(copy);
+            if (entry.Origin != entry)
+                (pendingOrigins ??= new()).Push((entry.Origin, copy));
+            else if (pendingOrigins?.TryPeek(out var pending) == true && pending.Origin == entry)
+                pendingOrigins.Pop().Head.Origin = copy;
         }
+    }
+
+    private bool HasInheritedTable(AncestorEntry entry)
+    {
+        for (var parent = (this as RubyClass)?.Superclass; parent is not null; parent = parent.Superclass)
+            if (parent.ancestors.Exists(entry.SharesTable))
+                return true;
+        return false;
     }
 
     internal ResolvedMethod? FindMethod(string name, AncestorEntry? after = null) =>
@@ -165,7 +236,7 @@ public class RubyModule : RubyObject
                     if (!includeStart) continue;
                 }
 
-                if (!entry.Module.methods.TryGetValue(name, out var methodEntry))
+                if (entry.IsPrependHead || !entry.Module.methods.TryGetValue(name, out var methodEntry))
                     continue;
                 switch (methodEntry.Kind)
                 {
@@ -195,6 +266,7 @@ public class RubyClass : RubyModule
 
     public RubyClass? Superclass { get; private set; }
     internal bool SupportsOrdinaryAllocation { get; set; }
+    internal bool IsSingletonClass { get; init; }
 
     internal static (RubyClassClass Class, RubyModuleClass Module, RubyClass Object) CreateClassHierarchy()
     {
@@ -208,10 +280,23 @@ public class RubyClass : RubyModule
 
 }
 
-internal sealed class AncestorEntry(RubyModule module, RubyModule? host = null)
+internal sealed class AncestorEntry
 {
-    public RubyModule Module { get; } = module;
-    public RubyModule? Host { get; } = host;
+    public AncestorEntry(RubyModule module, RubyModule? host = null, bool isPrependHead = false)
+    {
+        Module = module;
+        Host = host;
+        IsPrependHead = isPrependHead;
+        Origin = this;
+    }
+
+    public RubyModule Module { get; }
+    public RubyModule? Host { get; }
+    public bool IsPrependHead { get; }
+    public AncestorEntry Origin { get; set; }
+
+    public bool SharesTable(AncestorEntry other) =>
+        Module == other.Module && IsPrependHead == other.IsPrependHead;
 }
 
 internal readonly record struct ResolvedMethod(RubyMethod Method, AncestorEntry Entry, bool? VisibilityOverride = null)
@@ -232,6 +317,7 @@ internal sealed class RubyString : RubyObject
         public int Count { get; set; } = count;
         public bool CanMutate { get; set; } = canMutate;
         public bool IsBorrowed { get; } = borrowed && !canMutate;
+        public RubyString? FrozenRoot { get; set; }
     }
 
     private Backing? backing;
@@ -315,7 +401,7 @@ internal sealed class RubyString : RubyObject
         EnsureBacking();
         var current = backing!;
         var count = checked(current.Count + suffix.Length);
-        if (!suffix.IsEmpty)
+        if (!suffix.IsEmpty || current.FrozenRoot is not null)
         {
             if (!current.CanMutate || count > current.Bytes.Length)
             {
@@ -447,6 +533,20 @@ internal sealed class RubyString : RubyObject
 
     internal void ReplaceFrom(RubyString source)
     {
+        if (ReferenceEquals(this, source))
+            return;
+        if (source.ByteSize > MaxEmbeddedStringBytes)
+        {
+            var shared = source.SharedBacking();
+            backing = shared.IsBorrowed
+                ? new Backing(source.Bytes.ToArray(), shared.Count, borrowed: false) { FrozenRoot = shared.FrozenRoot }
+                : shared;
+            Encoding = source.Encoding;
+            text = null;
+            cachedUtf8Length = 0;
+            codeRange = source.codeRange;
+            return;
+        }
         var range = source.codeRange;
         ReplaceBytes(source.Bytes.ToArray(), source.Encoding);
         codeRange = range;
@@ -533,10 +633,45 @@ internal sealed class RubyString : RubyObject
 
     internal RubyString Retag(RubyClass rubyClass, RubyEncoding encoding, bool binary = false)
     {
-        EnsureBacking();
-        backing!.CanMutate = false;
-        return new RubyString(rubyClass, encoding, backing)
+        return new RubyString(rubyClass, encoding, SharedBacking())
         { codeRange = binary && codeRange == CodeRange.Broken ? CodeRange.Valid : codeRange };
+    }
+
+    // Pinned x86-64 CRuby 3.3 uses a largest GC slot of 40 << 4 bytes,
+    // a 24-byte RString header, and a one-byte terminator in all supported encodings.
+    private const int MaxEmbeddedStringBytes = (40 << 4) - 24 - 1;
+
+    private Backing SharedBacking()
+    {
+        EnsureBacking();
+        if (backing!.Count > MaxEmbeddedStringBytes)
+        {
+            var root = backing.FrozenRoot;
+            // Host-owned buffers can change independently of Ruby's COW writes.
+            // Keep the live backing and take a separate copy for its frozen root.
+            if (root is null || backing.IsBorrowed && !Bytes.SequenceEqual(root.Bytes))
+            {
+                var snapshot = IsFrozen ? this : Snapshot(frozen: true, copyBorrowed: true);
+                if (backing.IsBorrowed && !IsFrozen)
+                    snapshot.text = null;
+                backing.FrozenRoot = snapshot;
+            }
+        }
+        backing.CanMutate = false;
+        return backing;
+    }
+
+    internal RubyString FrozenSnapshot()
+    {
+        if (IsFrozen)
+            return this;
+        if (ByteSize > MaxEmbeddedStringBytes)
+        {
+            var root = SharedBacking().FrozenRoot!;
+            if (root.Class == Class && root.Encoding == Encoding)
+                return root;
+        }
+        return Snapshot(frozen: true, copyBorrowed: true);
     }
 
     internal RubyString Snapshot(bool frozen = false, bool copyBorrowed = false)
@@ -586,6 +721,7 @@ internal sealed class RubyString : RubyObject
 internal sealed class RubySymbol(RubyClass rubyClass, string name) : RubyObject(rubyClass)
 {
     public string Name { get; } = name;
+    internal bool IsStatic { get; init; }
     // Native send can intern a non-UTF8 operator name received by method_missing.
     // Keep an immutable byte-name snapshot independently of CLR method keys.
     internal RubyString? EncodedName { get; init; }
@@ -643,11 +779,33 @@ internal sealed class RubyMethod
     // rb_method_entry_arity for scoped native optional-call protocols.
     internal int? Arity { get; init; }
 
-    internal RubyMethod WithVisibility(bool isPrivate) => new(isPrivate, implementation) { FixedKeywords = FixedKeywords, Arity = Arity };
+    internal Func<int, RubyBlock?, RubyRaisedException>? ZeroArityError { get; init; }
+
+    internal RubyMethod WithVisibility(bool isPrivate) => new(isPrivate, implementation)
+        { FixedKeywords = FixedKeywords, Arity = Arity, ZeroArityError = ZeroArityError };
 
     public RubyValue Invoke(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
-        AncestorEntry owner, SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null) =>
-        implementation(receiver, arguments, block, owner, sourceContext, definitionPolicy);
+        AncestorEntry owner, SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null)
+    {
+        var frames = owner.Module.FrameBlocks;
+        if (!arguments.IsEmpty && ZeroArityError is { } arityError)
+        {
+            arguments = StripKeywords(arguments);
+            if (!arguments.IsEmpty)
+                throw arityError(arguments.Length, frames.Current);
+        }
+        if (ReferenceEquals(frames.Current, block))
+            return implementation(receiver, arguments, block, owner, sourceContext, definitionPolicy);
+        return InvokeWithBlock(frames, receiver, arguments, block, owner, sourceContext, definitionPolicy);
+    }
+
+    private RubyValue InvokeWithBlock(RubyFrameBlocks frames, RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
+        RubyBlock? block, AncestorEntry owner, SourceContext? sourceContext,
+        RubyMethodDefinitionPolicy? definitionPolicy)
+    {
+        using var scope = frames.Enter(block);
+        return implementation(receiver, arguments, block, owner, sourceContext, definitionPolicy);
+    }
 
     internal static RubyBlock RequireBlock(string name, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {

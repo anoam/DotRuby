@@ -145,16 +145,47 @@ public sealed partial class RubyInterpreter
         return instance;
     }
 
+    private RubyValue InitializeNameError(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
+        AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy)
+    {
+        var errorReceiver = default(RubyValue);
+        if (!arguments.IsEmpty && arguments[^1].Reference is RubyHash { IsKeywordArguments: true } keywords)
+        {
+            arguments = arguments[..^1];
+            var unknown = keywords.Entries.Where(entry => entry.Key.Reference is not RubySymbol { Name: "receiver" })
+                .Select(entry => DescribeMatchValue(entry.Key)).ToList();
+            if (unknown.Count != 0)
+                throw KeywordError(KeywordList("unknown", unknown));
+            errorReceiver = keywords.Get(InternSymbol("receiver"));
+        }
+        var name = arguments.Length > 1 ? arguments[^1] : nil;
+        if (arguments.Length > 1)
+            arguments = arguments[..^1];
+        var next = GetLookupClass(receiver).FindMethod("initialize", after: owner)!.Value;
+        next.Invoke(receiver, arguments, block, sourceContext, definitionPolicy);
+        if (receiver.Reference is RubyNameError error)
+            error.SetNameAndReceiver(name.Reference is RubySymbol symbol ? symbol.Name : (name.Reference as RubyString)?.Value,
+                errorReceiver.IsUnset ? null : errorReceiver.ToObject(integerClass));
+        return receiver;
+    }
+
     private RubyValue InitializeException(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
     {
         if (arguments.Length > 1)
             throw ArgumentError(arguments.Length, "0..1");
 
         var instance = (RubyException)receiver.Reference!;
+        if (!arguments.IsEmpty && arguments[0].Reference is RubyString message &&
+            (IsAncestor(instance.Class, keyErrorClass) || IsAncestor(instance.Class, argumentErrorClass) ||
+             IsAncestor(instance.Class, typeErrorClass) || IsAncestor(instance.Class, frozenErrorClass) ||
+             IsAncestor(instance.Class, mathDomainErrorClass) || IsAncestor(instance.Class, floatDomainErrorClass) ||
+             instance is RubyNameError))
+        {
+            instance.RetainedMessage = message;
+            return receiver;
+        }
         instance.RetainedMessage = null;
         instance.Message = arguments.IsEmpty ? instance.Class.Name : ExceptionText(instance.Class, arguments[0]);
-        if (!arguments.IsEmpty && arguments[0].Reference is RubyString message && IsAncestor(instance.Class, keyErrorClass))
-            instance.RetainedMessage = message;
         return receiver;
     }
 
@@ -166,6 +197,12 @@ public sealed partial class RubyInterpreter
 
     private RubyRaisedException ArgumentError(int count, string expected) =>
         new(new RubyException(argumentErrorClass, $"wrong number of arguments (given {count}, expected {expected})"), -1);
+
+    private RubyRaisedException ZeroArgumentError(int count, RubyBlock? block) =>
+        CreateBinaryMessageError(argumentErrorClass, $"wrong number of arguments (given {count}, expected 0)", block);
+
+    private RubyRaisedException CreateBinaryMessageError(RubyClass type, string message, RubyBlock? block, int offset = -1) =>
+        new(CreateException(type, [new RubyString(stringClass, binaryEncoding, message)], block), offset);
 
     private RubyValue CatchThrow(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
@@ -222,7 +259,7 @@ public sealed partial class RubyInterpreter
     private RubySymbol InternDynamicSymbol(string name)
     {
         if (!symbols.TryGetValue(name, out var symbol))
-            symbols.Add(name, symbol = new RubySymbol(symbolClass, name));
+            symbols.Add(name, symbol = new RubySymbol(symbolClass, name) { IsStatic = staticIdentifiers.Contains(name) });
         return symbol;
     }
 }

@@ -17,13 +17,23 @@ internal sealed class RubyModuleClass(RubyClass rubyClass, RubyClass objectClass
 {
     internal void InitializeMethods(RubyStringClass stringClass, RubyClass arrayClass,
         Action<RubyModule, RubyModule, bool> mixin, Action<RubyModule, string> methodVisibilityChanged,
-        RubyModuleFunction moduleFunction, Func<RubyValue, string, RubyRaisedException> undefinedMethodError)
+        RubyModuleFunction moduleFunction, Func<RubyValue, string, RubyRaisedException> undefinedMethodError,
+        Func<int, string, RubyRaisedException> argumentError)
     {
         RubyValue NameOf(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
             stringClass.CreateString(arguments, ((RubyModule)receiver.Reference!).Name);
 
         DefineMethod("name", new RubyMethod(false, NameOf));
-        DefineMethod("to_s", new RubyMethod(false, NameOf));
+        var display = new RubyMethod(false, (receiver, arguments) =>
+        {
+            if (!arguments.IsEmpty) throw argumentError(arguments.Length, "0");
+            var name = ((RubyModule)receiver.Reference!).Name;
+            return System.Text.Ascii.IsValid(name)
+                ? stringClass.CreateAsciiString(arguments, name)
+                : stringClass.CreateString(arguments, name);
+        }) { Arity = 0 };
+        DefineMethod("to_s", display);
+        DefineMethod("inspect", display);
         DefineMethod("ancestors", new RubyMethod(false, (receiver, arguments) => arguments.IsEmpty
             ? new RubyArray(arrayClass, ((RubyModule)receiver.Reference!).Ancestors()
                 .Select(entry => (RubyValue)entry.Module).ToArray()).WithNativeDefaultGrowth()
