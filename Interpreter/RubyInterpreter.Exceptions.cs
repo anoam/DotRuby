@@ -179,6 +179,8 @@ public sealed partial class RubyInterpreter
             (IsAncestor(instance.Class, keyErrorClass) || IsAncestor(instance.Class, argumentErrorClass) ||
              IsAncestor(instance.Class, typeErrorClass) || IsAncestor(instance.Class, frozenErrorClass) ||
              IsAncestor(instance.Class, mathDomainErrorClass) || IsAncestor(instance.Class, floatDomainErrorClass) ||
+             instance.Class == indexErrorClass || instance.Class == rangeErrorClass ||
+             instance.Class == zeroDivisionErrorClass || instance.Class == encodingCompatibilityErrorClass ||
              instance is RubyNameError))
         {
             instance.RetainedMessage = message;
@@ -199,10 +201,49 @@ public sealed partial class RubyInterpreter
         new(new RubyException(argumentErrorClass, $"wrong number of arguments (given {count}, expected {expected})"), -1);
 
     private RubyRaisedException ZeroArgumentError(int count, RubyBlock? block) =>
-        CreateBinaryMessageError(argumentErrorClass, $"wrong number of arguments (given {count}, expected 0)", block);
+        FixedArgumentError(count, 0, block);
+
+    private RubyRaisedException FixedArgumentError(int count, int expected, RubyBlock? block) =>
+        CreateBinaryMessageError(argumentErrorClass, $"wrong number of arguments (given {count}, expected {expected})", block);
 
     private RubyRaisedException CreateBinaryMessageError(RubyClass type, string message, RubyBlock? block, int offset = -1) =>
         new(CreateException(type, [new RubyString(stringClass, binaryEncoding, message)], block), offset);
+
+    private readonly HashSet<RubyObject> inspectingFrozenWrites = new(ReferenceEqualityComparer.Instance);
+
+    private RubyRaisedException FrozenWriteError(RubyObject receiver, RubyBlock? block, int offset) =>
+        FrozenObjectError(receiver, block, offset, inspectingFrozenWrites);
+
+    private RubyRaisedException FrozenObjectError(RubyObject receiver, RubyBlock? block, int offset,
+        HashSet<RubyObject> inspecting)
+    {
+        var prefix = InspectDiagnostic("can't modify frozen ", ObjectAsString(GetLookupClass(receiver)), ": ");
+        var error = CreateException(frozenErrorClass, [prefix], block);
+        error.WriteInstanceVariable("receiver", receiver);
+        // rb_error_frozen_object initializes the exception with this same String
+        // before asking the receiver for its representation.
+        var entered = inspecting.Add(receiver);
+        try
+        {
+            var description = entered ? InspectValue(receiver) : null;
+            // Either initialize or inspect may have frozen the message.
+            if (prefix.IsFrozen)
+            {
+                if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                    throw SystemStackError();
+                throw FrozenObjectError(prefix, block, offset, inspecting);
+            }
+            if (description is null)
+                AppendBytes(prefix, " ..."u8, binaryEncoding);
+            else
+                AppendBufferString(prefix, description);
+        }
+        finally
+        {
+            if (entered) inspecting.Remove(receiver);
+        }
+        return new RubyRaisedException(error, offset);
+    }
 
     private RubyValue CatchThrow(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {

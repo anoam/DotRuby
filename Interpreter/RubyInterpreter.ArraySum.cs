@@ -39,7 +39,7 @@ public sealed partial class RubyInterpreter
                 exact = false;
                 if (element.Reference is RubyFloat)
                 {
-                    sum = AdditionIntegerDouble(value);
+                    sum = IntegerToDouble(value);
                     compensated = true;
                 }
             }
@@ -47,7 +47,7 @@ public sealed partial class RubyInterpreter
             {
                 double addend;
                 if (element.Reference is RubyFloat floating) addend = floating.Value;
-                else if (element.IsInteger) addend = AdditionIntegerDouble(element);
+                else if (element.IsInteger) addend = IntegerToDouble(element);
                 else
                 {
                     // Native not_float deliberately discards correction. The

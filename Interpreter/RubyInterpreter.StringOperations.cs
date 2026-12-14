@@ -12,7 +12,13 @@ public sealed partial class RubyInterpreter
         stringClass.DefineMethod("<=>", nativeStringComparison);
         stringClass.DefineMethod("to_s", new RubyMethod(false, StringToString));
         stringClass.DefineMethod("to_str", new RubyMethod(false, StringToString));
-        stringClass.DefineMethod("succ", new RubyMethod(false, StringSuccessor));
+        stringClass.DefineMethod("succ", new RubyMethod(false, (receiver, arguments) =>
+            arguments.IsEmpty ? StringSuccessor((RubyString)receiver.Reference!) : throw ArgumentError(arguments.Length, "0")));
+        stringClass.DefineMethod("next", new RubyMethod(false, (receiver, arguments, block) =>
+            arguments.IsEmpty ? StringSuccessor((RubyString)receiver.Reference!)
+                : throw ZeroArgumentError(arguments.Length, block)) { Arity = 0 });
+        DefineStringSuccessorBang("succ!");
+        DefineStringSuccessorBang("next!");
         stringClass.DefineMethod("to_f", new RubyMethod(false, StringToFloat));
         stringClass.DefineMethod("to_i", new RubyMethod(false, StringToInteger));
         stringClass.DefineMethod("hex", new RubyMethod(false, StringHex));
@@ -85,6 +91,10 @@ public sealed partial class RubyInterpreter
         stringClass.DefineMethod("downcase!", new RubyMethod(false, StringDowncaseBang));
         stringClass.DefineMethod("index", new RubyMethod(false, StringIndex));
         stringClass.DefineMethod("rindex", new RubyMethod(false, StringReverseIndex));
+        stringClass.DefineMethod("byteindex", new RubyMethod(false, (receiver, arguments, block) =>
+            StringByteSearch(receiver, arguments, block, reverse: false)) { Arity = -1 });
+        stringClass.DefineMethod("byterindex", new RubyMethod(false, (receiver, arguments, block) =>
+            StringByteSearch(receiver, arguments, block, reverse: true)) { Arity = -1 });
         stringClass.DefineMethod("partition", new RubyMethod(false, StringPartition));
         stringClass.DefineMethod("rpartition", new RubyMethod(false, StringReversePartition));
         stringClass.DefineMethod("tr", new RubyMethod(false, (receiver, arguments) =>
@@ -520,11 +530,7 @@ public sealed partial class RubyInterpreter
         length = Math.Min(length, bytes.Length - start);
         if (length == 0 && !allowEmpty)
             return nil;
-        var result = stringClass.CreateBytes(bytes.Slice((int)start, (int)length).ToArray(), text.Encoding);
-        // Byte slicing carries only known SevenBit, never VALID into an
-        // arbitrary truncated UTF8 fragment (native str_byte_substr).
-        if (text.HasSevenBitCodeRange) result.CopyCodeRangeFrom(text);
-        return result;
+        return text.ByteSlice(stringClass, (int)start, (int)length);
     }
 
     private byte StringByteValue(RubyValue argument)
@@ -557,22 +563,7 @@ public sealed partial class RubyInterpreter
         if (argument.IsSmallInteger)
             return argument.SmallInteger;
 
-        BigInteger index;
-        if (argument.IsInteger)
-            index = argument.Integer;
-        else if (argument.Reference is RubyFloat floating)
-        {
-            var value = floating.Value;
-            if (!double.IsFinite(value) || value >= 9223372036854775808d || value < -9223372036854775808d)
-            {
-                var display = double.IsPositiveInfinity(value) ? "Inf" : double.IsNegativeInfinity(value) ? "-Inf" :
-                    value.ToString("G10", System.Globalization.CultureInfo.InvariantCulture).Replace('E', 'e');
-                throw new RubyRaisedException(new RubyException(rangeErrorClass,
-                    $"float {display} out of range of integer"), -1);
-            }
-            return (long)value;
-        }
-        else
+        if (!argument.IsInteger && argument.Reference is not RubyFloat)
         {
             var name = argument.GetClass(integerClass).Name;
             var converted = default(RubyValue);
@@ -591,12 +582,57 @@ public sealed partial class RubyInterpreter
             }
             if (!converted.IsInteger)
                 throw ClassTypeError(-1, $"can't convert {name} to Integer ({name}#to_int gives {converted.GetClass(integerClass).Name})");
-            index = converted.Integer;
+            argument = converted;
         }
+        return NumericToNativeLong(argument, null, initializeError: false);
+    }
 
-        if (index < long.MinValue || index > long.MaxValue)
-            throw new RubyRaisedException(new RubyException(rangeErrorClass, "bignum too big to convert into `long'"), -1);
-        return (long)index;
+    // NUM2LONG treats nil and Float specially before attempting rb_to_int.
+    private long ConvertToNativeLong(RubyValue argument, RubyBlock? block)
+    {
+        if (argument.Reference == nil)
+            throw CreateBinaryMessageError(typeErrorClass, "no implicit conversion from nil to integer", block);
+        if (argument.Reference is not RubyFloat)
+            argument = StrictToInteger(argument, block);
+        return NumericToNativeLong(argument, block, initializeError: true);
+    }
+
+    private long NumericToNativeLong(RubyValue number, RubyBlock? block, bool initializeError)
+    {
+        if (number.IsSmallInteger) return number.SmallInteger;
+        string message;
+        if (number.Reference is RubyFloat floating)
+        {
+            var value = floating.Value;
+            if (value >= -9223372036854775808d && value < 9223372036854775808d)
+                return (long)value;
+            var display = double.IsPositiveInfinity(value) ? "Inf" : double.IsNegativeInfinity(value) ? "-Inf" :
+                value.ToString("G10", System.Globalization.CultureInfo.InvariantCulture).Replace('E', 'e');
+            message = $"float {display} out of range of integer";
+        }
+        else
+        {
+            var index = number.Integer;
+            if (index >= long.MinValue && index <= long.MaxValue)
+                return (long)index;
+            message = "bignum too big to convert into `long'";
+        }
+        throw initializeError ? CreateBinaryMessageError(rangeErrorClass, message, block)
+            : new RubyRaisedException(new RubyException(rangeErrorClass, message), -1);
+    }
+
+    private RubyValue StringFreeze(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        var text = (RubyString)receiver.Reference!;
+        if (!text.IsFrozen)
+        {
+            text.Freeze();
+            if (text.SingletonClass is { } singleton)
+                GuardFrozenSingleton(text, singleton, -1);
+        }
+        return receiver;
     }
 
     private RubyValue StringForceEncoding(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -606,9 +642,7 @@ public sealed partial class RubyInterpreter
 
         var text = (RubyString)receiver.Reference!;
         // Even an unchanged tag on a frozen String must fail before coercion.
-        if (text.IsFrozen)
-            throw new RubyRaisedException(new RubyException(frozenErrorClass,
-                $"can't modify frozen String: {RubyStringFormatter.Quote(text)}"), -1);
+        EnsureStringMutable(text);
 
         var encoding = arguments[0].Reference as RubyEncoding;
         if (encoding is null)
@@ -638,7 +672,13 @@ public sealed partial class RubyInterpreter
             }
         }
 
-        text.ChangeEncoding(encoding);
+        // to_str can freeze self. MRI calls rb_enc_associate_index only
+        // when the resolved encoding differs from the current tag.
+        if (text.Encoding != encoding)
+        {
+            EnsureStringMutable(text);
+            text.ChangeEncoding(encoding);
+        }
         return receiver;
     }
 
@@ -1042,22 +1082,33 @@ public sealed partial class RubyInterpreter
         return rubyFalse;
     }
 
-    private static bool IsStringRightBoundary(ReadOnlySpan<byte> bytes, int position, RubyEncoding encoding)
+    private static bool IsStringRightBoundary(ReadOnlySpan<byte> bytes, int position, RubyEncoding encoding) =>
+        AdjustStringRightBoundary(bytes, position, encoding) == position;
+
+    private static bool IsStringLeftBoundary(ReadOnlySpan<byte> bytes, int position, RubyEncoding encoding) =>
+        encoding.Kind != RubyEncodingKind.Utf8 || position == 0 || position == bytes.Length ||
+        (bytes[position] & 0xc0) != 0x80;
+
+    private static int AdjustStringLeftBoundary(ReadOnlySpan<byte> bytes, int position, RubyEncoding encoding)
     {
-        if (encoding.Kind != RubyEncodingKind.Utf8 || position == 0 || position == bytes.Length ||
-            (bytes[position] & 0xc0) != 0x80)
-            return true;
+        while (!IsStringLeftBoundary(bytes, position, encoding))
+            position--;
+        return position;
+    }
+
+    private static int AdjustStringRightBoundary(ReadOnlySpan<byte> bytes, int position, RubyEncoding encoding)
+    {
+        var start = AdjustStringLeftBoundary(bytes, position, encoding);
+        if (start == position)
+            return position;
 
         // CRuby adjusts left to the preceding non-continuation byte, then right
         // by its character width. Invalid bytes advance one; truncated UTF-8
         // advances to the end. This differs from suffix boundary checking.
-        var start = position - 1;
-        while (start > 0 && (bytes[start] & 0xc0) == 0x80)
-            start--;
         var status = Rune.DecodeFromUtf8(bytes[start..], out _, out var width);
         width = status == OperationStatus.NeedMoreData ? bytes.Length - start :
             status == OperationStatus.Done ? width : 1;
-        return start + width == position;
+        return start + width;
     }
 
     private RubyValue StringEndsWith(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
@@ -1601,6 +1652,29 @@ public sealed partial class RubyInterpreter
 
         width = 1;
         return bytes[0];
+    }
+
+    private static bool TryCompatibleStringEncoding(RubyString left, RubyString right, out RubyEncoding encoding)
+    {
+        encoding = left.Encoding;
+        if (encoding != right.Encoding && right.ByteSize != 0)
+        {
+            // Match rb_enc_compatible's empty cases and left-to-right coderange
+            // observations. In particular, do not rescan a cached VALID/BROKEN.
+            if (left.ByteSize == 0)
+                encoding = right.AsciiOnly ? encoding : right.Encoding;
+            else
+            {
+                var leftAscii = left.AsciiOnly;
+                var rightAscii = right.AsciiOnly;
+                if (!leftAscii && !rightAscii)
+                    return false;
+                if (leftAscii && !rightAscii)
+                    encoding = right.Encoding;
+            }
+        }
+
+        return true;
     }
 
     private RubyEncoding CompatibleStringEncoding(RubyString left, RubyString right)

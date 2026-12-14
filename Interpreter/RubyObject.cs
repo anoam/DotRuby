@@ -246,12 +246,21 @@ public class RubyModule : RubyObject
                         effectiveVisibility = methodEntry.Visibility;
                         break;
                     case MethodEntryKind.Method:
+                        if (methodEntry.Method!.ReceiverClass is { } required && !Inherits(required))
+                            continue;
                         return new ResolvedMethod(methodEntry.Method!, entry, effectiveVisibility);
                 }
             }
         }
 
         return null;
+    }
+
+    private bool Inherits(RubyClass required)
+    {
+        for (var type = this as RubyClass; type is not null; type = type.Superclass)
+            if (type == required) return true;
+        return false;
     }
 }
 
@@ -314,6 +323,8 @@ internal sealed class RubyString : RubyObject
     private sealed class Backing(byte[] bytes, int count, bool canMutate = false, bool borrowed = true)
     {
         public byte[] Bytes { get; } = bytes;
+        // Only immutable views of a shared tail can start at a nonzero offset.
+        public int Offset { get; init; }
         public int Count { get; set; } = count;
         public bool CanMutate { get; set; } = canMutate;
         public bool IsBorrowed { get; } = borrowed && !canMutate;
@@ -353,7 +364,25 @@ internal sealed class RubyString : RubyObject
     }
 
     public RubyEncoding Encoding { get; private set; }
-    internal bool IsFrozen { get; private init; }
+    internal bool IsFrozen { get; private set; }
+    internal bool IsInterned { get; set; }
+
+    internal void Freeze()
+    {
+        if (IsFrozen) return;
+        if (backing is { IsBorrowed: true } borrowed)
+        {
+            // Host writes must no longer reach this object. Keep a live shared
+            // root only if it still represents the bytes we detached.
+            var root = borrowed.FrozenRoot;
+            backing = new Backing(Bytes.ToArray(), borrowed.Count, borrowed: false);
+            if (root is not null && Bytes.SequenceEqual(root.Bytes))
+                backing.FrozenRoot = root;
+        }
+        else if (backing is not null)
+            backing.CanMutate = false;
+        IsFrozen = true;
+    }
 
     internal void ChangeEncoding(RubyEncoding encoding)
     {
@@ -383,7 +412,7 @@ internal sealed class RubyString : RubyObject
         get
         {
             EnsureBacking();
-            return backing!.Bytes.AsSpan(0, backing.Count);
+            return backing!.Bytes.AsSpan(backing.Offset, backing.Count);
         }
     }
 
@@ -392,7 +421,7 @@ internal sealed class RubyString : RubyObject
         if (backing is not null)
             return;
         var bytes = System.Text.Encoding.UTF8.GetBytes(text!);
-        backing = new Backing(bytes, bytes.Length, canMutate: true);
+        backing = new Backing(bytes, bytes.Length, canMutate: !IsFrozen, borrowed: false);
     }
 
     // The interpreter checks Ruby size/frozen/encoding rules before entering.
@@ -408,7 +437,7 @@ internal sealed class RubyString : RubyObject
                 var capacity = (int)Math.Min(Array.MaxLength,
                     Math.Max((long)count, Math.Max(16L, (long)current.Count * 2)));
                 var bytes = new byte[capacity];
-                current.Bytes.AsSpan(0, current.Count).CopyTo(bytes);
+                Bytes.CopyTo(bytes);
                 backing = current = new Backing(bytes, current.Count, canMutate: true);
             }
             // CopyTo also supports self append, including an overlapping span.
@@ -537,10 +566,7 @@ internal sealed class RubyString : RubyObject
             return;
         if (source.ByteSize > MaxEmbeddedStringBytes)
         {
-            var shared = source.SharedBacking();
-            backing = shared.IsBorrowed
-                ? new Backing(source.Bytes.ToArray(), shared.Count, borrowed: false) { FrozenRoot = shared.FrozenRoot }
-                : shared;
+            backing = source.SharedTail(0);
             Encoding = source.Encoding;
             text = null;
             cachedUtf8Length = 0;
@@ -641,6 +667,37 @@ internal sealed class RubyString : RubyObject
     // a 24-byte RString header, and a one-byte terminator in all supported encodings.
     private const int MaxEmbeddedStringBytes = (40 << 4) - 24 - 1;
 
+    internal RubyString ByteSlice(RubyStringClass rubyClass, int start, int length)
+    {
+        // MRI str_subseq shares only a tail. Prefix and middle slices can
+        // become roots of their own, even when their bytes equal a suffix.
+        var storage = length > MaxEmbeddedStringBytes && start + length == ByteSize
+            ? SharedTail(start)
+            : new Backing(Bytes.Slice(start, length).ToArray(), length, canMutate: true);
+        // str_byte_substr carries only SevenBit across arbitrary byte cuts.
+        return new RubyString(rubyClass, Encoding, storage)
+        {
+            codeRange = HasSevenBitCodeRange ? CodeRange.SevenBit : CodeRange.Unknown
+        };
+    }
+
+    private Backing SharedTail(int start)
+    {
+        var shared = SharedBacking();
+        if (start == 0 && !shared.IsBorrowed)
+            return shared;
+
+        // A borrowed source stays live, while replace and byteslice see the
+        // detached snapshot. Nested tails retain the original frozen root.
+        var root = shared.FrozenRoot!;
+        var storage = shared.IsBorrowed ? root.backing! : shared;
+        return new Backing(storage.Bytes, shared.Count - start, borrowed: false)
+        {
+            Offset = storage.Offset + start,
+            FrozenRoot = root
+        };
+    }
+
     private Backing SharedBacking()
     {
         EnsureBacking();
@@ -651,8 +708,8 @@ internal sealed class RubyString : RubyObject
             // Keep the live backing and take a separate copy for its frozen root.
             if (root is null || backing.IsBorrowed && !Bytes.SequenceEqual(root.Bytes))
             {
-                var snapshot = IsFrozen ? this : Snapshot(frozen: true, copyBorrowed: true);
-                if (backing.IsBorrowed && !IsFrozen)
+                var snapshot = IsFrozen && !backing.IsBorrowed ? this : Snapshot(frozen: true, copyBorrowed: true);
+                if (backing.IsBorrowed)
                     snapshot.text = null;
                 backing.FrozenRoot = snapshot;
             }
@@ -661,15 +718,22 @@ internal sealed class RubyString : RubyObject
         return backing;
     }
 
-    internal RubyString FrozenSnapshot()
+    internal RubyString FrozenSnapshot(bool canonical = false)
     {
         if (IsFrozen)
             return this;
         if (ByteSize > MaxEmbeddedStringBytes)
         {
             var root = SharedBacking().FrozenRoot!;
-            if (root.Class == Class && root.Encoding == Encoding)
+            if (root.ByteSize == ByteSize && root.Class == Class && root.Encoding == Encoding &&
+                root.SingletonClass is null && !root.HasInstanceVariables)
                 return root;
+            // A nonmatching view keeps the original root. MRI register_fstring
+            // makes just the new canonical key independent before pooling it.
+            var storage = canonical
+                ? new Backing(Bytes.ToArray(), ByteSize, borrowed: false)
+                : SharedTail(0);
+            return new RubyString(Class, Encoding, storage) { IsFrozen = true, codeRange = codeRange };
         }
         return Snapshot(frozen: true, copyBorrowed: true);
     }
@@ -779,20 +843,25 @@ internal sealed class RubyMethod
     // rb_method_entry_arity for scoped native optional-call protocols.
     internal int? Arity { get; init; }
 
-    internal Func<int, RubyBlock?, RubyRaisedException>? ZeroArityError { get; init; }
+    // Ruby-defined primitives bind arguments in the caller's frame.
+    internal Func<int, int, RubyBlock?, RubyRaisedException>? FixedArityError { get; init; }
+
+    // A partial Kernel implementation can retain its actual lookup position
+    // without advertising support to receivers outside its implemented class.
+    internal RubyClass? ReceiverClass { get; init; }
 
     internal RubyMethod WithVisibility(bool isPrivate) => new(isPrivate, implementation)
-        { FixedKeywords = FixedKeywords, Arity = Arity, ZeroArityError = ZeroArityError };
+        { FixedKeywords = FixedKeywords, Arity = Arity, FixedArityError = FixedArityError, ReceiverClass = ReceiverClass };
 
     public RubyValue Invoke(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null)
     {
         var frames = owner.Module.FrameBlocks;
-        if (!arguments.IsEmpty && ZeroArityError is { } arityError)
+        if (FixedArityError is { } arityError && Arity is { } expected)
         {
             arguments = StripKeywords(arguments);
-            if (!arguments.IsEmpty)
-                throw arityError(arguments.Length, frames.Current);
+            if (arguments.Length != expected)
+                throw arityError(arguments.Length, expected, frames.Current);
         }
         if (ReferenceEquals(frames.Current, block))
             return implementation(receiver, arguments, block, owner, sourceContext, definitionPolicy);

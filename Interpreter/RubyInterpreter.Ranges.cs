@@ -25,8 +25,6 @@ internal sealed class RubyRange(RubyClass type, RubyValue start, RubyValue end, 
 
 public sealed partial class RubyInterpreter
 {
-    private readonly HashSet<RubyObject> inspectingFrozenRanges = new(ReferenceEqualityComparer.Instance);
-
     private RubyValue CreateRange(RubyValue start, RubyValue end, bool excludesEnd, int offset)
     {
         var range = RubyRange.Allocate(rangeClass, nil);
@@ -41,7 +39,7 @@ public sealed partial class RubyInterpreter
 
         var range = (RubyRange)receiver.Reference!;
         if (range.IsFrozen)
-            throw FrozenRangeError(range, block, -1);
+            throw FrozenWriteError(range, block, -1);
         if (range.IsInitialized)
             throw CreateNameError(-1, nameErrorClass, "initialize", range, "`initialize' called twice");
 
@@ -57,31 +55,6 @@ public sealed partial class RubyInterpreter
 
         // range_init commits after the comparison, even if it re-entered initialize.
         range.SetBounds(start, end, excludesEnd, rangeClass);
-    }
-
-    private RubyRaisedException FrozenRangeMethodError(RubyObject receiver)
-    {
-        var message = InspectDiagnostic("can't modify frozen object: ", ObjectAsString(receiver));
-        var error = CreateException(frozenErrorClass, [message], null);
-        error.WriteInstanceVariable("receiver", receiver);
-        return new RubyRaisedException(error, -1);
-    }
-
-    private RubyRaisedException FrozenRangeError(RubyObject receiver, RubyBlock? block, int offset)
-    {
-        var prefix = InspectDiagnostic("can't modify frozen ", ObjectAsString(GetLookupClass(receiver)), ": ");
-        var error = CreateException(frozenErrorClass, [prefix], block);
-        error.WriteInstanceVariable("receiver", receiver);
-        // rb_error_frozen_object initializes the exception with this same String
-        // before asking the receiver for its representation.
-        if (inspectingFrozenRanges.Add(receiver))
-        {
-            try { AppendBufferString(prefix, InspectValue(receiver)); }
-            finally { inspectingFrozenRanges.Remove(receiver); }
-        }
-        else
-            AppendBytes(prefix, " ..."u8, binaryEncoding);
-        return new RubyRaisedException(error, offset);
     }
 
     private RubyValue RangeEquals(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool eql)
@@ -215,7 +188,7 @@ public sealed partial class RubyInterpreter
         var result = RangeSizeDivide(InvokeRangeMethod(end, "-", [start], null, null, null, null, initializeArityError: true), unit);
         if (excludesEnd)
         {
-            var scaled = RangeSizeMultiply(result, unit);
+            var scaled = InvokeEnumerableProtocolCore(result, "*", [unit], null, initializeArityError: true);
             var reached = InvokeEnumerableProtocol(start, "+", [scaled], null);
             if (!IsTruthy(InvokeEnumerableProtocol(end, beyond, [reached], null)))
                 return result;
@@ -227,28 +200,15 @@ public sealed partial class RubyInterpreter
     {
         var lookup = GetLookupClass(receiver);
         var numeric = integerClass.Superclass!;
-        var owner = receiver.IsInteger ? integerClass : numeric;
-        if (!IsAncestor(lookup, owner) || HasRangeSizeOverride(lookup, "div", owner))
-            return InvokeEnumerableProtocol(receiver, "div", [unit], null);
-        if (receiver.IsInteger)
-            return RubyValue.FromInteger(receiver.Integer, integerClass);
+        if (receiver.IsInteger || !IsAncestor(lookup, numeric) || HasRangeSizeOverride(lookup, "div", numeric))
+            return InvokeEnumerableProtocolCore(receiver, "div", [unit], null, initializeArityError: true);
 
         var quotient = NativeNumericDivQuotient(receiver, unit, dispatchMissing: true);
         lookup = GetLookupClass(quotient);
-        owner = quotient.IsInteger ? integerClass : quotient.Reference is RubyFloat ? floatClass : numeric;
+        var owner = quotient.IsInteger ? integerClass : quotient.Reference is RubyFloat ? floatClass : numeric;
         return !IsAncestor(lookup, owner) || HasRangeSizeOverride(lookup, "floor", owner)
             ? InvokeEnumerableProtocol(quotient, "floor", [], null)
             : NativeNumericFloor(quotient);
-    }
-
-    private RubyValue RangeSizeMultiply(RubyValue receiver, RubyValue unit)
-    {
-        var owner = receiver.IsInteger ? integerClass : receiver.Reference is RubyFloat ? floatClass : null;
-        if (owner is null || HasRangeSizeOverride(GetLookupClass(receiver), "*", owner))
-            return InvokeEnumerableProtocol(receiver, "*", [unit], null);
-        return receiver.Reference is RubyFloat floating
-            ? new RubyFloat(floatClass, floating.Value * unit.SmallInteger)
-            : RubyValue.FromInteger(receiver.Integer, integerClass);
     }
 
     private static bool HasRangeSizeOverride(RubyClass lookup, string name, RubyClass nativeOwner) =>

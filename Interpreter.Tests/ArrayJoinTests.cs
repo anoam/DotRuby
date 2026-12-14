@@ -301,11 +301,25 @@ public sealed class ArrayJoinTests
         Assert.Same(borrowed,field.GetValue(a));Assert.Equal(slots,borrowed.Cast<object>().ToArray());Assert.Equal(metadata,typeof(RubyObject).GetFields(BindingFlags.Instance|BindingFlags.NonPublic).Select(f=>f.GetValue(a)).ToArray());
         Run("$a=[];$a.push('a','b','c','d','e','f','g','h');$a.pop(6)");a=(RubyObject)Reference(globals["$a"]!);var backing=(Array)field.GetValue(a)!;var before=backing.Cast<object>().ToArray();
         Run("raise 'capacity' if $a.join('|')!='a|b'");Assert.Same(backing,field.GetValue(a));Assert.Equal(before,backing.Cast<object>().ToArray());
-        // Host nominal String subclass and frozen input: no public allocator or freeze API is introduced.
+        // The host allocates the String subclass. Ruby installs the conversion traps before freezing it.
         Run("class JoinStringSub < String;end;$textclass=JoinStringSub");var text=Reference(globals["$text"]!);var textType=text.GetType();var encoding=textType.GetProperty("Encoding")!.GetValue(text)!;
         var textConstructor=textType.GetConstructors(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).Single(c=>c.GetParameters().Length==3 && c.GetParameters()[2].ParameterType==typeof(string));
-        var subText=textConstructor.Invoke([Reference(globals["$textclass"]!),encoding,"hello"]);textType.GetProperty("IsFrozen",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(subText,true);globals["$t"]=implicitValue.Invoke(null,[subText]);
-        Run("class << $t;def to_s;raise 'to_s';end;def to_str;raise 'to_str';end;end;$a=[$t];$r=$a.join;raise 'class' if $r.class!=String;$r << '!';raise 'source' if $t!='hello'");Assert.NotSame(subText,Reference(globals["$r"]!));
+        var subText=textConstructor.Invoke([Reference(globals["$textclass"]!),encoding,"hello"]);
+        globals["$t"]=implicitValue.Invoke(null,[subText]);
+        Run("""
+            class << $t
+              def to_s; raise 'to_s'; end
+              def to_str; raise 'to_str'; end
+            end
+            $t.freeze
+            raise 'frozen input' unless $t.frozen?
+            $a = [$t]
+            $r = $a.join
+            raise 'class' if $r.class != String
+            $r << '!'
+            raise 'source' if $t != 'hello'
+            """);
+        Assert.NotSame(subText,Reference(globals["$r"]!));
     }
 
     [Theory]

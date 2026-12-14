@@ -8,7 +8,7 @@ public sealed partial class RubyInterpreter
         var other = arguments[0];
         if (other.IsInteger) return RubyInteger.Add(integerClass, receiver, arguments);
         if (other.Reference is RubyFloat floating)
-            return new RubyFloat(floatClass, AdditionIntegerDouble(receiver) + floating.Value);
+            return new RubyFloat(floatClass, IntegerToDouble(receiver) + floating.Value);
         return CoerceAddition(receiver, other);
     }
 
@@ -19,11 +19,11 @@ public sealed partial class RubyInterpreter
         if (other.Reference is RubyFloat floating)
             return new RubyFloat(floatClass, ((RubyFloat)receiver.Reference!).Value + floating.Value);
         if (other.IsInteger)
-            return new RubyFloat(floatClass, ((RubyFloat)receiver.Reference!).Value + AdditionIntegerDouble(other));
+            return new RubyFloat(floatClass, ((RubyFloat)receiver.Reference!).Value + IntegerToDouble(other));
         return CoerceAddition(receiver, other);
     }
 
-    private double AdditionIntegerDouble(RubyValue value)
+    private double IntegerToDouble(RubyValue value)
     {
         var result = value.IsSmallInteger ? value.SmallInteger : RubyFloat.FromInteger(value.Integer);
         // bignum.c rb_big2dbl uses rb_warning, which is verbose-only (unlike

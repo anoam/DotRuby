@@ -204,7 +204,7 @@ public sealed class StringSliceBangTests
         var globals=(IDictionary)typeof(RubyInterpreter).GetField("globals",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(runtime)!;
         Run("$s='éabc';$s << 'z';$s.length;$s.inspect");
         var text=Reference(globals["$s"]!);var type=text.GetType();
-        type.GetProperty("IsFrozen",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(text,true);
+        Run("$s.freeze");
         type.GetProperty("Value")!.GetValue(text);
         var fields=type.GetFields(BindingFlags.Instance|BindingFlags.NonPublic);
         var before=fields.Select(f=>f.GetValue(text)).ToArray();
@@ -287,30 +287,13 @@ public sealed class StringSliceBangTests
 
     private static void AssertOracle(string source,string hash,bool json,bool optimize,int repeats)
     {
-        using var output = new FreezeWriter { NewLine="\n" };
-        var runtime = new RubyInterpreter(output,optimize ? new IdentityOptimizer() : null);
-        var globals=(IDictionary)typeof(RubyInterpreter).GetField("globals",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(runtime)!;
-        output.Freeze=()=> { var text=Reference(globals["$s"]!);text.GetType().GetProperty("IsFrozen",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(text,true); };
-        using var script = runtime.PrepareBytecode(source.Replace("$s.freeze","puts '__freeze__'"),useJson:json);
+        using var output = new StringWriter { NewLine="\n" };
+        var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
+        using var script = runtime.PrepareBytecode(source, useJson: json);
         for(var i=0;i<repeats;i++)
         {
             output.GetStringBuilder().Clear();script.Execute();
             Assert.Equal(hash,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(output.ToString()))).ToLowerInvariant());
-        }
-    }
-    private sealed class FreezeWriter : StringWriter
-    {
-        public Action? Freeze {get;set;}
-        private bool skipNewline;
-        public override void Write(string? value)
-        {
-            if(value=="__freeze__") {Freeze?.Invoke();skipNewline=true;return;}
-            base.Write(value);
-        }
-        public override void Write(char value)
-        {
-            if(skipNewline && value=='\n') {skipNewline=false;return;}
-            base.Write(value);
         }
     }
     private sealed class IdentityOptimizer : IPlanOptimizer

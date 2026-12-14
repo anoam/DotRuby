@@ -335,16 +335,21 @@ public sealed partial class RubyInterpreter
     }
 
     private RubyValue InvokeEnumerableProtocol(RubyValue receiver, string name,
-        ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+        ReadOnlySpan<RubyValue> arguments, RubyBlock? block) =>
+        InvokeEnumerableProtocolCore(receiver, name, arguments, block, initializeArityError: false);
+
+    private RubyValue InvokeEnumerableProtocolCore(RubyValue receiver, string name,
+        ReadOnlySpan<RubyValue> arguments, RubyBlock? block, bool initializeArityError)
     {
         var lookup = GetLookupClass(receiver);
         if (lookup.FindMethod(name) is { } method)
-            return method.Invoke(receiver, arguments, block);
+            return InvokeProtocolHook(method, receiver, arguments, initializeArityError, block);
         // A protocol miss supersedes the reason for an enclosing Range hook.
-        rangeMethodMissingIsSuper = false;
+        missingCall = MissingCall.Protocol;
         var missingArguments = new RubyValue[arguments.Length + 1];
         missingArguments[0] = InternSymbol(name);
         arguments.CopyTo(missingArguments.AsSpan(1));
-        return lookup.FindMethod("method_missing")!.Value.Invoke(receiver, missingArguments, block);
+        return InvokeProtocolHook(lookup.FindMethod("method_missing")!.Value, receiver, missingArguments,
+            initializeArityError, block);
     }
 }

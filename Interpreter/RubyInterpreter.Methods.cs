@@ -480,8 +480,8 @@ public sealed partial class RubyInterpreter
                 $"can't modify frozen {type}: {text}"), offset);
         }
 
-        if (instance is RubyRange { IsFrozen: true })
-            throw FrozenRangeError(instance, null, offset);
+        if (instance is RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
+            throw FrozenWriteError(instance, null, offset);
         if (instance is RubyClass singleton)
             singleton.CheckSingletonMutable(methodTable: false);
         instance.WriteInstanceVariable(name, value);

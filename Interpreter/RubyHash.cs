@@ -11,7 +11,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         public ulong? StringHash { get; set; } = stringHash;
     }
 
-    // Keep insertion order and capture a String's hash before copying its key.
+    // Keep insertion order and the hash captured by each insertion path.
     // Other key kinds retain the existing identity/integer model.
     private List<Entry> entries = [];
     private int count;
@@ -327,8 +327,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
                 // hash/eql and random native bucket collisions remain bounded.
                 var candidate = query.Reference is RubyString
                     ? entry.Key.Reference is RubyString && hash == entry.StringHash
-                    : query.HasSameIdentity(entry.Key) ||
-                      query.IsInteger && entry.Key.IsInteger && query.Integer == entry.Key.Integer;
+                    : KeysEqual(query, entry.Key);
                 if (candidate && equal(query, entry.Key) && entry.IsLive)
                 {
                     value = entry.Value;
@@ -361,6 +360,16 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
 
     public void Set(RubyValue key, RubyValue value)
         => MergeEntry(key, value, null, null);
+
+    internal void SetLiteral(RubyValue key, RubyValue value)
+    {
+        // MRI bulk insertion stringifies before probing. A shared frozen root
+        // can carry a different coderange from the incoming byte slice.
+        // Ordinary []= probes with the original key in MergeEntry instead.
+        if (!ComparesByIdentity && key.Reference is RubyString { IsFrozen: false, Class: RubyStringClass stringClass } text)
+            key = stringClass.SnapshotHashKey(text);
+        Set(key, value);
+    }
 
     // The direct Enumerable hash updates retain incoming String keys and
     // bypass the guards and String-key snapshot used by ordinary assignment.
@@ -466,7 +475,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
 
     internal static bool KeysEqual(RubyValue left, RubyValue right) =>
         left.HasSameIdentity(right) ||
-        (left.IsInteger && right.IsInteger && left.Integer == right.Integer) ||
+        (left.Reference is RubyInteger x && right.Reference is RubyInteger y && x.Value == y.Value) ||
         (left.Reference is RubyString a && right.Reference is RubyString b && RubyString.EqualsBytesAndEncoding(a, b));
 
     private ulong? KeyHash(RubyValue key) =>

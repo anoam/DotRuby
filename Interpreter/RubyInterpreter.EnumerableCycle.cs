@@ -76,27 +76,6 @@ public sealed partial class RubyInterpreter
         // LONG2FIX keeps the low 63 bits as a signed Fixnum.
         var multiplier = unchecked(repetitions << 1) >> 1;
         var argument = RubyValue.FromInteger(multiplier, integerClass);
-        var nativeOwner = size.IsInteger ? integerClass : size.Reference is RubyFloat ? floatClass : null;
-        if (nativeOwner is null)
-            return InvokeEnumerableProtocol(size, "*", [argument], null);
-
-        // The native numeric operations needed here are still absent from
-        // the method tables. Honor overrides up to the native owner, where
-        // the built-in would shadow methods farther down the chain.
-        var lookup = GetLookupClass(size);
-        if (lookup.FindMethod("*") is { } multiply)
-        {
-            foreach (var ancestor in lookup.Ancestors())
-            {
-                if (ancestor == multiply.Entry)
-                    return multiply.Invoke(size, [argument]);
-                if (ancestor.Module == nativeOwner)
-                    break;
-            }
-        }
-
-        return size.Reference is RubyFloat floating
-            ? new RubyFloat(floatClass, floating.Value * multiplier)
-            : RubyValue.FromInteger(size.Integer * multiplier, integerClass);
+        return InvokeEnumerableProtocolCore(size, "*", [argument], null, initializeArityError: true);
     }
 }

@@ -52,7 +52,8 @@ public sealed partial class RubyInterpreter
 
     private RubyClass GetSingletonClass(RubyValue target, int offset)
     {
-        if (target.Reference is not { } instance || instance is RubyInteger or RubyFloat or RubySymbol)
+        if (target.Reference is not { } instance ||
+            instance is RubyInteger or RubyFloat or RubySymbol or RubyString { IsInterned: true })
             throw ClassTypeError(offset, "can't define singleton");
         if (instance == nil || instance == rubyTrue || instance == rubyFalse)
             return instance.Class;
@@ -65,12 +66,25 @@ public sealed partial class RubyInterpreter
                 ? rubyClass.Superclass is { } parent ? GetSingletonClass(parent, offset) : classClass
                 : instance.Class;
             var singletonClass = new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass) { IsSingletonClass = true };
-            if (instance is RubyRange { IsFrozen: true })
-                singletonClass.FrozenSingletonMutation = methodTable => methodTable
-                    ? FrozenRangeMethodError(instance)
-                    : FrozenRangeError(singletonClass, null, offset);
+            if (instance is RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
+                GuardFrozenSingleton(instance, singletonClass, offset);
             return singletonClass;
         });
+    }
+
+    private void GuardFrozenSingleton(RubyObject instance, RubyClass singleton, int offset)
+    {
+        singleton.FrozenSingletonMutation = methodTable => methodTable
+            ? FrozenSingletonMethodError(instance)
+            : FrozenWriteError(singleton, null, offset);
+    }
+
+    private RubyRaisedException FrozenSingletonMethodError(RubyObject receiver)
+    {
+        var message = InspectDiagnostic("can't modify frozen object: ", ObjectAsString(receiver));
+        var error = CreateException(frozenErrorClass, [message], null);
+        error.WriteInstanceVariable("receiver", receiver);
+        return new RubyRaisedException(error, -1);
     }
 
     private RubyValue ReadConstant(ConstantSite read, RubyModule owner, ExecutionFrame frame)

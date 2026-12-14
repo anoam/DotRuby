@@ -58,9 +58,9 @@ public sealed partial class RubyInterpreter
         return maximum.Reference != nil && (RangeComparison(outer.End, maximum) ?? int.MaxValue) >= 0;
     }
 
-    private int? RangeComparison(RubyValue left, RubyValue right)
+    private int? RangeComparison(RubyValue left, RubyValue right, bool initializeArityError = false)
     {
-        var result = InvokeRangeMethod(left, "<=>", [right], null, null, null, null);
+        var result = InvokeRangeMethod(left, "<=>", [right], null, null, null, null, initializeArityError);
         return result.Reference == nil ? null : ArrayComparisonSign(result, left, right);
     }
 }

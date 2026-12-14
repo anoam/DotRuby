@@ -265,7 +265,7 @@ public sealed class StringElementWriteTests
         Run("$s='éab';$s.length;$s.valid_encoding?;$s.ascii_only?;$snapshot=$s.b;$hash={$s=>7}");
         var text=Reference(globals["$s"]!);var type=text.GetType();
         type.GetProperty("Value")!.GetValue(text);
-        type.GetProperty("IsFrozen",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(text,true);
+        Run("$s.freeze");
         var fields=type.GetFields(BindingFlags.Instance|BindingFlags.NonPublic);
         var before=fields.Select(f=>f.GetValue(text)).ToArray();
         Run("[0,1,3,'é','',(0..1)].each do |selector|;begin;$s.[]=(selector,'');rescue FrozenError;puts 'frozen';end;end;begin;$s.[]=(0,0,'');rescue FrozenError;puts 'frozen';end;raise 'snapshots' if $snapshot.bytes!=[195,169,97,98] || $hash['éab']!=7");
@@ -307,11 +307,9 @@ public sealed class StringElementWriteTests
 
     private static void AssertOracle(string source,string hash,bool json,bool optimize,int repeats)
     {
-        using var output = new FreezeWriter { NewLine="\n" };
-        var runtime = new RubyInterpreter(output,optimize ? new IdentityOptimizer() : null);
-        var globals=(IDictionary)typeof(RubyInterpreter).GetField("globals",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(runtime)!;
-        output.Freeze=()=> { var text=Reference(globals["$s"]!);text.GetType().GetProperty("IsFrozen",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(text,true); };
-        using var script=runtime.PrepareBytecode(source.Replace("$s.freeze","puts '__freeze__'"),useJson:json);
+        using var output = new StringWriter { NewLine="\n" };
+        var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
+        using var script = runtime.PrepareBytecode(source, useJson: json);
         for(var i=0;i<repeats;i++)
         {
             output.GetStringBuilder().Clear();script.Execute();
@@ -319,21 +317,6 @@ public sealed class StringElementWriteTests
         }
     }
     private static object Reference(object value) => value.GetType().GetProperty("Reference")!.GetValue(value)!;
-    private sealed class FreezeWriter : StringWriter
-    {
-        public Action? Freeze {get;set;}
-        private bool skipNewline;
-        public override void Write(string? value)
-        {
-            if(value=="__freeze__") {Freeze?.Invoke();skipNewline=true;return;}
-            base.Write(value);
-        }
-        public override void Write(char value)
-        {
-            if(skipNewline && value=='\n') {skipNewline=false;return;}
-            base.Write(value);
-        }
-    }
     private sealed class IdentityOptimizer : IPlanOptimizer
     {
         public int ContractVersion => IPlanOptimizer.CurrentContractVersion;

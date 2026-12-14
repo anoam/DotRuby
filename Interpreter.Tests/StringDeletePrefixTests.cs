@@ -129,7 +129,7 @@ public sealed class StringDeletePrefixTests
         const string source = """
             class FreezingPrefix
              def initialize(p);@p=p;end
-             def to_str;puts 'convert';puts 'freeze hook';$s;@p;end
+             def to_str;puts 'convert';puts 'freeze hook';$s.freeze;@p;end
              private :to_str
             end
             ['','abc'].each do |initial|
@@ -146,7 +146,7 @@ public sealed class StringDeletePrefixTests
               end
              end
             end
-            $s="\xFF\n".b;puts 'freeze hook';$s
+            $s="\xFF\n".b;puts 'freeze hook';$s.freeze
             begin;$s.delete_prefix!(FreezingPrefix.new('x'));rescue FrozenError=>e;puts e.message;end
             begin;$s.delete_prefix!;rescue ArgumentError=>e;puts e.message;end
             begin;$s.delete_prefix!(nil,nil);rescue ArgumentError=>e;puts e.message;end
@@ -167,11 +167,8 @@ public sealed class StringDeletePrefixTests
             """;
         // Exact stdout from CRuby 3.3.5 and 3.4.11.
         const string expected = "convert\nfreeze hook\nfalse\n\"!\"\n\"\"\nconvert\nfreeze hook\ntrue\n\"\"\nconvert\nfreeze hook\nfalse\n\"!\"\n\"\"\nconvert\nfreeze hook\ntrue\n\"\"\nconvert\nfreeze hook\nfalse\n\"!\"\n\"\"\nconvert\nfreeze hook\ntrue\n\"\"\nconvert\nfreeze hook\nfalse\n\"bc!\"\n\"abc\"\nconvert\nfreeze hook\ncan't modify frozen String: \"abc\"\n\"abc\"\nconvert\nfreeze hook\nfalse\n\"abc!\"\n\"abc\"\nconvert\nfreeze hook\ntrue\n\"abc\"\nconvert\nfreeze hook\nfalse\n\"abc!\"\n\"abc\"\nconvert\nfreeze hook\ntrue\n\"abc\"\nfreeze hook\ncan't modify frozen String: \"\\xFF\\n\"\nwrong number of arguments (given 0, expected 1)\nwrong number of arguments (given 2, expected 1)\n\"\\xFF\\n!\"\n\"\\xFF\\n\"\nargument\n!\nnew!\nString\nfresh singleton\nabc!\nabc\nsingleton\nbang singleton\nclass\nbang class\nprivate\nbang private\n";
-        using var output = new FreezingWriter();
+        using var output = new StringWriter();
         var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
-        var globals = Globals(runtime);
-        output.Freeze = () => Reference(globals["$s"]!).GetType()
-            .GetProperty("IsFrozen", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Reference(globals["$s"]!), true);
         using var script = runtime.PrepareBytecode(source, useJson: json);
         script.Execute();
         Assert.Equal(expected, output.ToString());
@@ -214,7 +211,7 @@ public sealed class StringDeletePrefixTests
         Assert.Equal("xZ", type.GetProperty("Value")!.GetValue(source));
         Assert.Equal("2\n\"éx\"\nString\nString\n\"éx\"\n\"x\"\n\"éx\"\n\"x\"\n1\ntrue\n\"\\xC3\\xA9x\"\n7\ntrue\ntrue\n\"x!\"\n\"éx?\"\n\"xZ\"\n\"\\xC3\\xA9x\"\n7\n", output.ToString());
         // A frozen subclass still yields fresh, mutable base strings.
-        type.GetProperty("IsFrozen", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(source, true);
+        Run("$s.freeze");
         output.GetStringBuilder().Clear();
         Run("""
             $copy=$s.delete_prefix('x');$unchanged=$s.delete_prefix('z')
@@ -227,16 +224,6 @@ public sealed class StringDeletePrefixTests
     private static IDictionary Globals(RubyInterpreter runtime) =>
         (IDictionary)typeof(RubyInterpreter).GetField("globals", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
     private static object Reference(object value) => value.GetType().GetProperty("Reference")!.GetValue(value)!;
-
-    private sealed class FreezingWriter : StringWriter
-    {
-        public Action? Freeze { get; set; }
-        public override void Write(string? value)
-        {
-            if (value == "freeze hook") Freeze?.Invoke();
-            base.Write(value);
-        }
-    }
 
     private sealed class IdentityOptimizer : IPlanOptimizer
     {

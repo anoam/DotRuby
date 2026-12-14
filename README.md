@@ -10,33 +10,35 @@ DotRuby is my personal experiment in building a Ruby interpreter on .NET. It’s
 
 ## Current status
 
-Source snapshot `04de149`, verified on December 8, 2026.
+Source snapshot `84a2960`, verified on December 14, 2026.
 
 **Ruby support.** DotRuby runs a subset of Ruby that includes classes and modules, blocks and lambdas, exceptions, and some forms of pattern matching. Regular expressions are still missing.
 
-This release adds more `Integer`, `Float`, and `Numeric` methods, including integer bit length, adjacent floating-point values, and numeric predicates. It extends `Range` construction, equality, membership, and overlap checks and improves string representations for arrays, hashes, and ranges. It also fixes keyword forwarding in `Enumerable#find` and `Enumerable#detect` and method ordering across successive module prepends.
+This release expands numeric compatibility with integer bit operations, rounding, division and remainder methods, and `Integer.sqrt`, `gcd`, and `lcm`. It adds more floating-point operations and constants, including `Float::NAN`, `Float::INFINITY`, `Math::PI`, and `Math::E`.
+
+Strings gain byte searches, successor methods, and freezing, along with fixes to byte slicing. `Integer`, `Array`, `Hash`, and `String` now support their Ruby `try_convert` methods. Hash literals more closely match CRuby when storing string keys.
 
 **Standard library.** DotRuby can load Ruby source through `require` and `require_relative`. The upstream `base64` library runs from source and passes the selected RubySpec checks. Broader standard-library support is still in progress.
 
 ### Tests
 
-The Release build passed 14,098 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/04de149/tests.md)
+The Release build passed 15,714 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/84a2960/tests.md)
 
 | Suite | Passed |
 | --- | ---: |
-| Interpreter tests | 13,714 |
+| Interpreter tests | 15,330 |
 | RubySpec language | 225 |
 | RubySpec core | 81 |
 | RubySpec standard library (`base64`) | 78 |
 
 ### Benchmarks
 
-Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/04de149/benchmarks.md)
+Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/84a2960/benchmarks.md)
 
 | Suite | DotRuby time / CRuby time | Within 5× |
 | --- | ---: | ---: |
-| Full process runs | 1.71×–3.26× | 8 of 8 |
-| Prepared scripts | 1.07×–43.75× | 11 of 48 |
+| Full process runs | 1.85×–3.32× | 8 of 8 |
+| Prepared scripts | 1.09×–45.52× | 10 of 48 |
 
 ## Third-party notices
 

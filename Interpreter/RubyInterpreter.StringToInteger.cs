@@ -14,11 +14,14 @@ public sealed partial class RubyInterpreter
     }
 
     // NUM2INT first converts to a signed long, then checks the C int range.
-    private int NarrowToNativeInt(long number)
+    private int NarrowToNativeInt(long number, RubyBlock? block = null, bool initializeError = false)
     {
         if (number < int.MinValue || number > int.MaxValue)
-            throw new RubyRaisedException(new RubyException(rangeErrorClass,
-                $"integer {number.ToString(CultureInfo.InvariantCulture)} too {(number < 0 ? "small" : "big")} to convert to `int'"), -1);
+        {
+            var message = $"integer {number.ToString(CultureInfo.InvariantCulture)} too {(number < 0 ? "small" : "big")} to convert to `int'";
+            throw initializeError ? CreateBinaryMessageError(rangeErrorClass, message, block)
+                : new RubyRaisedException(new RubyException(rangeErrorClass, message), -1);
+        }
         return (int)number;
     }
 

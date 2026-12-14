@@ -13,11 +13,13 @@ internal static class NumericNativeCases
             yield return [name, source, expected, json, optimize, optimizeExits];
     }
 
-    internal static string Run(string source, bool json, bool optimize, bool optimizeExits)
+    internal static string Run(string source, bool json, bool optimize, bool optimizeExits,
+        Action<RubyInterpreter>? configure = null)
     {
         using var output = new StringWriter { NewLine = "\n" };
         var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null,
             new RubyInterpreterOptions { OptimizeRootLambdaExits = optimizeExits });
+        configure?.Invoke(runtime);
         using var code = runtime.PrepareBytecode(source, useJson: json);
         code.Execute();
         return output.ToString();

@@ -7,20 +7,52 @@ public sealed partial class RubyInterpreter
 {
     private enum SuccessorCharacterType { Other, Letter, Digit }
 
-    private RubyValue StringSuccessor(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private void DefineStringSuccessorBang(string name)
     {
-        if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
+        // rb_exec_recursive distinguishes succ! from next! on the same frozen receiver.
+        var inspecting = new HashSet<RubyObject>(ReferenceEqualityComparer.Instance);
+        stringClass.DefineMethod(name, new RubyMethod(false, (receiver, arguments, block) =>
+        {
+            if (!arguments.IsEmpty)
+                throw ZeroArgumentError(arguments.Length, block);
+            var text = (RubyString)receiver.Reference!;
+            if (text.IsFrozen)
+                throw FrozenObjectError(text, block, -1, inspecting);
 
-        var source = (RubyString)receiver.Reference!;
+            // Work on detached logical bytes. rb_str_modify clears the coderange
+            // even on early return, and str_succ scans it again after expansion.
+            var bytes = text.Bytes.ToArray();
+            var result = AdvanceStringBytes(bytes, text.Encoding, out _);
+            text.ReplaceBytes(result, text.Encoding);
+            if (result != bytes)
+                text.CacheLiteralCodeRange();
+            return receiver;
+        }) { Arity = 0 });
+    }
+
+    private RubyString StringSuccessor(RubyString source)
+    {
         var encoding = source.Encoding;
         var bytes = source.Bytes.ToArray();
         var copy = stringClass.CreateBytes(bytes, encoding);
         // Native takes the substring coderange before editing the copied bytes.
         // An early return can keep that range (e.g. a known 7bit 0x7f in BINARY).
         copy.CopySubstringCodeRangeFrom(source);
-        if (bytes.Length == 0)
+        var result = AdvanceStringBytes(bytes, encoding, out var wrappedAlphanumeric);
+        if (result == bytes)
             return copy;
+        var expanded = stringClass.CreateBytes(result, encoding);
+        if (wrappedAlphanumeric)
+            expanded.CopyCodeRangeFrom(copy);
+        expanded.CacheLiteralCodeRange();
+        return expanded;
+    }
+
+    private byte[] AdvanceStringBytes(byte[] bytes, RubyEncoding encoding, out bool wrappedAlphanumeric)
+    {
+        wrappedAlphanumeric = false;
+        if (bytes.Length == 0)
+            return bytes;
 
         var carry = 1;
         var carryPosition = 0;
@@ -51,7 +83,7 @@ public sealed partial class RubyInterpreter
                     if (SuccessorType(candidate, encoding.Kind) == type)
                     {
                         WriteSuccessorCharacter(bytes.AsSpan(p), encoding.Kind, candidate);
-                        return copy;
+                        return bytes;
                     }
                 }
 
@@ -73,7 +105,7 @@ public sealed partial class RubyInterpreter
             crossedOther = true;
         }
 
-        var wrappedAlphanumeric = carryWidth > 0;
+        wrappedAlphanumeric = carryWidth > 0;
         if (!wrappedAlphanumeric)
         {
             for (var p = bytes.Length; p > 0;)
@@ -85,7 +117,7 @@ public sealed partial class RubyInterpreter
                 if (MoveSuccessorCharacter(ref scalar, width, encoding.Kind, 1))
                 {
                     WriteSuccessorCharacter(bytes.AsSpan(p), encoding.Kind, scalar);
-                    return copy;
+                    return bytes;
                 }
                 WriteSuccessorCharacter(bytes.AsSpan(p), encoding.Kind, FirstSuccessorScalar(width));
                 carryPosition = p;
@@ -99,11 +131,7 @@ public sealed partial class RubyInterpreter
         bytes.AsSpan(0, carryPosition).CopyTo(result);
         WriteSuccessorCharacter(result.AsSpan(carryPosition), encoding.Kind, carry);
         bytes.AsSpan(carryPosition).CopyTo(result.AsSpan(carryPosition + carryWidth));
-        var expanded = stringClass.CreateBytes(result, encoding);
-        if (wrappedAlphanumeric)
-            expanded.CopyCodeRangeFrom(copy);
-        expanded.CacheLiteralCodeRange();
-        return expanded;
+        return result;
     }
 
     private static int PreviousSuccessorPosition(ReadOnlySpan<byte> bytes, int position, RubyEncodingKind encoding)

@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Reflection;
 using DotRuby.Interpreter;
 using Xunit;
 
@@ -186,16 +184,9 @@ public sealed class StringForceEncodingTests
     {
         using var output = new StringWriter();
         var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
-        using (var setup = runtime.PrepareBytecode("$hash = {\"\\xFF\\n\".b => 1}", useJson: json))
-            setup.Execute();
-        // Hash keys are the runtime's existing frozen Strings. No freeze/keys API
-        // is added just to make that otherwise inaccessible object testable.
-        var globals = (IDictionary)typeof(RubyInterpreter).GetField("globals", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
-        var hashValue = globals["$hash"]!;
-        var hash = hashValue.GetType().GetProperty("Reference")!.GetValue(hashValue)!;
-        var entry = ((IEnumerable)hash.GetType().GetProperty("Entries")!.GetValue(hash)!).Cast<object>().Single();
-        globals["$frozen"] = entry.GetType().GetField("Item1")!.GetValue(entry);
         const string source = """
+            $hash = {"\xFF\n".b => 1}
+            $frozen = $hash.keys[0]
             class Name
               def to_str; raise "coercion called"; end
             end

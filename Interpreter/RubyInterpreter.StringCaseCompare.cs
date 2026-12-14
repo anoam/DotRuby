@@ -11,7 +11,7 @@ public sealed partial class RubyInterpreter
         if (right is null)
             return nil;
         var left = (RubyString)receiver.Reference!;
-        if (!TryCaseComparisonEncoding(left, right, out var encoding))
+        if (!TryCompatibleStringEncoding(left, right, out var encoding))
             return nil;
 
         var a = left.Bytes;
@@ -65,29 +65,6 @@ public sealed partial class RubyInterpreter
         }
 
         return (RubyString)value.Reference!;
-    }
-
-    private static bool TryCaseComparisonEncoding(RubyString left, RubyString right, out RubyEncoding encoding)
-    {
-        encoding = left.Encoding;
-        if (encoding != right.Encoding && right.ByteSize != 0)
-        {
-            // Match rb_enc_compatible's empty cases and left-to-right coderange
-            // observations. In particular, do not rescan a cached VALID/BROKEN.
-            if (left.ByteSize == 0)
-                encoding = right.AsciiOnly ? encoding : right.Encoding;
-            else
-            {
-                var leftAscii = left.AsciiOnly;
-                var rightAscii = right.AsciiOnly;
-                if (!leftAscii && !rightAscii)
-                    return false;
-                if (leftAscii && !rightAscii)
-                    encoding = right.Encoding;
-            }
-        }
-
-        return true;
     }
 
     private static int FoldAscii(byte value) => value is >= (byte)'A' and <= (byte)'Z' ? value + 32 : value;

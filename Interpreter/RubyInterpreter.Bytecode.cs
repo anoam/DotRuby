@@ -244,7 +244,7 @@ public sealed partial class RubyInterpreter
                     stack[top++] = new RubyHash(hashClass, StringHashKeysEqual, keywords: instruction.Operand != 0);
                     break;
                 case Opcode.HashSet:
-                    ((RubyHash)stack[top - 3].Reference!).Set(stack[top - 2], stack[top - 1]);
+                    ((RubyHash)stack[top - 3].Reference!).SetLiteral(stack[top - 2], stack[top - 1]);
                     stack.AsSpan(top - 2, 2).Clear();
                     top -= 2;
                     break;
@@ -332,9 +332,15 @@ public sealed partial class RubyInterpreter
                     RubyValue result;
                     try
                     {
-                        result = site.LiteralArrayExtremum ? LiteralArrayExtremum(receiver, site.Name == "max") : site.Block is { } block
-                            ? InvokeBytecodeBlockMessage(receiver, name, values, in context, block, frame)
-                            : receiver.SendMessage(this, name, values, in context, keywordNames: site.KeywordNames, keywordStorage: arguments);
+                        if (site.LiteralStringFreeze && stringClass.FindMethod(name) is { IsPrivate: false } freeze &&
+                            freeze.Method.HasSameImplementation(nativeStringFreeze))
+                            result = stringClass.SnapshotHashKey((RubyString)receiver.Reference!);
+                        else if (site.LiteralArrayExtremum)
+                            result = LiteralArrayExtremum(receiver, site.Name == "max");
+                        else
+                            result = site.Block is { } block
+                                ? InvokeBytecodeBlockMessage(receiver, name, values, in context, block, frame)
+                                : receiver.SendMessage(this, name, values, in context, keywordNames: site.KeywordNames, keywordStorage: arguments);
                     }
                     finally { pendingRestAllocation = previousRestAllocation; }
                     arguments.Clear();
@@ -735,7 +741,8 @@ public sealed partial class RubyInterpreter
     private readonly record struct Instruction(Opcode Code, int Operand = 0, long Integer = 0);
     private readonly record struct BytecodeCallSite(int Offset, string? Name, int ArgumentCount,
         bool AllowsPrivate = false, bool VariableCall = false, BytecodeBlock? Block = null, bool Expanded = false,
-        string[]? KeywordNames = null, bool AttributeWrite = false, bool LiteralArrayExtremum = false);
+        string[]? KeywordNames = null, bool AttributeWrite = false, bool LiteralArrayExtremum = false,
+        bool LiteralStringFreeze = false);
     private readonly record struct ConstantSite(int Offset, string Name, bool Qualified);
     private readonly record struct ControlTransfer(int Depth, int Target, bool KeepValue);
     private sealed record BytecodeClass(ConstantSite Target, BytecodeProgram Body, bool HasSuperclass);
@@ -1589,10 +1596,11 @@ public sealed partial class RubyInterpreter
                 ? new BytecodeBlock(new BytecodeCompiler(block: true, lambda: EnclosingLambda,
                     optimizeRootLambdaExits: optimizeRootLambdaExits, sourceContext: sourceContext).Compile(plan.Body, plan.LocalCount), plan.Parameters)
                 : null;
+            var simple = call is { SafeNavigation: false, Arguments.Length: 0, Block: null, AttributeWrite: false };
             EmitSend(new BytecodeCallSite(call.Offset, call.Name, expanded ? 1 : argumentCount,
                 call.AllowsPrivate, call.VariableCall, compiledBlock, expanded, keywordNames, call.AttributeWrite,
-                call is { Name: "min" or "max", SafeNavigation: false, Arguments.Length: 0, Block: null, AttributeWrite: false }
-                    && IsNativeNewArrayReceiver(call.Receiver)));
+                LiteralArrayExtremum: simple && call.Name is "min" or "max" && IsNativeNewArrayReceiver(call.Receiver),
+                LiteralStringFreeze: simple && call.Name == "freeze" && call.Receiver is StringLiteral or EncodedStringLiteral));
 
             if (done >= 0)
                 Patch(done);

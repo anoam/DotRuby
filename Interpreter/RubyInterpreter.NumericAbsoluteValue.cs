@@ -6,13 +6,25 @@ public sealed partial class RubyInterpreter
 {
     private readonly List<(RubyValue Left, RubyValue Right)> subtractingNegationPairs = [];
 
-    private bool NumericIsNegative(RubyValue value)
+    private RubyValue FloatAbsoluteValue(RubyValue receiver) =>
+        new RubyFloat(floatClass, Math.Abs(((RubyFloat)receiver.Reference!).Value));
+
+    private RubyValue NumericPolar(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        if (value.IsInteger && IntegerLessIsBasic())
-            return value.IsSmallInteger ? value.SmallInteger < 0 : value.Integer.Sign < 0;
-        var zero = RubyValue.FromInteger(0, integerClass);
-        var answer = CheckNativeProtocol(value, "<", [zero], refreshDirectLookup: true, initializeArityError: true);
-        return answer.IsUnset ? throw ComparisonError(value, zero) : IsTruthy(answer);
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+
+        // CRuby's numeric_polar bypasses Ruby overrides for both built-in representations.
+        if (receiver.IsInteger)
+            return new RubyArray(arrayClass, [RubyInteger.AbsoluteValue(integerClass, receiver), NumericArgument(receiver)]);
+        if (receiver.Reference is RubyFloat)
+            return new RubyArray(arrayClass, [FloatAbsoluteValue(receiver), FloatArgument(receiver)]);
+
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw SystemStackError();
+        var magnitude = InvokeRangeMethod(receiver, "abs", [], null, null, null, null, initializeArityError: true);
+        var angle = InvokeRangeMethod(receiver, "arg", [], null, null, null, null, initializeArityError: true);
+        return new RubyArray(arrayClass, [magnitude, angle]);
     }
 
     private RubyValue NumericAbsoluteValue(RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
@@ -32,7 +44,7 @@ public sealed partial class RubyInterpreter
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw SystemStackError();
 
-        var (left, right) = SubtractionCoercionPair(RubyValue.FromInteger(0, integerClass), receiver, block);
+        var (left, right) = NumericCoercionPair(RubyValue.FromInteger(0, integerClass), receiver, block);
         // num_uminus guards only the subtraction of the already coerced pair.
         foreach (var active in subtractingNegationPairs)
             if (NativeValueIdentity(active.Left, left) && NativeValueIdentity(active.Right, right))
@@ -54,45 +66,57 @@ public sealed partial class RubyInterpreter
         return new RubyRaisedException(error, -1);
     }
 
-    private RubyValue NumericSubtract(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    private RubyValue BinaryNumericOperand(ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw CreateBinaryMessageError(argumentErrorClass,
-                $"wrong number of arguments (given {arguments.Length}, expected 1)", block);
-        var other = arguments[0];
+            throw FixedArgumentError(arguments.Length, 1, block);
+        return arguments[0];
+    }
+
+    private RubyValue NumericSubtract(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        var other = BinaryNumericOperand(arguments, block);
         if (receiver.IsInteger && other.IsInteger)
             return RubyInteger.Subtract(integerClass, receiver, arguments);
         if (other.IsInteger || other.Reference is RubyFloat)
         {
-            var left = receiver.Reference is RubyFloat a ? a.Value : AdditionIntegerDouble(receiver);
-            var right = other.Reference is RubyFloat b ? b.Value : AdditionIntegerDouble(other);
+            var left = receiver.Reference is RubyFloat a ? a.Value : IntegerToDouble(receiver);
+            var right = other.Reference is RubyFloat b ? b.Value : IntegerToDouble(other);
             return new RubyFloat(floatClass, left - right);
         }
 
+        return CoerceBinaryArithmetic(receiver, other, "-", block);
+    }
+
+    private RubyValue CoerceBinaryArithmetic(RubyValue receiver, RubyValue other, string operation, RubyBlock? block)
+    {
         CheckNumericComparisonStack();
         coercionDepth++;
         try
         {
-            var (left, right) = SubtractionCoercionPair(receiver, other, block);
-            return InvokeRangeMethod(left, "-", [right], null, null, null, null, initializeArityError: true);
+            var (left, right) = NumericCoercionPair(receiver, other, block);
+            return InvokeRangeMethod(left, operation, [right], null, null, null, null, initializeArityError: true);
         }
         finally { coercionDepth--; }
     }
 
-    private (RubyValue Left, RubyValue Right) SubtractionCoercionPair(RubyValue left, RubyValue right, RubyBlock? block)
+    private (RubyValue Left, RubyValue Right) NumericCoercionPair(RubyValue left, RubyValue right, RubyBlock? block)
     {
         var result = CheckNativeProtocol(right, "coerce", [left], refreshDirectLookup: true, initializeArityError: true);
         if (result.IsUnset)
-        {
-            var description = right.IsSmallInteger || right.Reference is RubyFloat or RubySymbol ||
-                right.Reference == nil || right.Reference == rubyTrue || right.Reference == rubyFalse
-                ? InspectValue(right) : ObjectAsString(right.GetClass(integerClass));
-            var message = InspectDiagnostic("", description, " can't be coerced into ");
-            AppendBufferString(message, ObjectAsString(left.GetClass(integerClass)));
-            throw new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
-        }
+            throw NumericCoercionFailure(left, right, block);
         if (result.Reference is not RubyArray { Count: 2 } pair)
             throw CreateBinaryMessageError(typeErrorClass, "coerce must return [x, y]", block);
         return (pair[0], pair[1]);
+    }
+
+    private RubyRaisedException NumericCoercionFailure(RubyValue left, RubyValue right, RubyBlock? block)
+    {
+        var description = right.IsSmallInteger || right.Reference is RubyFloat or RubySymbol ||
+            right.Reference == nil || right.Reference == rubyTrue || right.Reference == rubyFalse
+            ? InspectValue(right) : ObjectAsString(right.GetClass(integerClass));
+        var message = InspectDiagnostic("", description, " can't be coerced into ");
+        AppendBufferString(message, ObjectAsString(left.GetClass(integerClass)));
+        return new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
     }
 }

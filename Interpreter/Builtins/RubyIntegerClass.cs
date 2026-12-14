@@ -25,7 +25,7 @@ internal sealed class RubyIntegerClass : RubyClass
                 Boolean(compare(RubyInteger.Compare(receiver, RubyInteger.GetOperand(name, arguments))))));
     }
 
-    internal void InitializePrimitiveMethods(Func<int, RubyBlock?, RubyRaisedException> arityError)
+    internal void InitializePrimitiveMethods(Func<int, int, RubyBlock?, RubyRaisedException> arityError)
     {
         DefineMethod("to_i", Primitive((receiver, _) => receiver));
         DefineMethod("to_int", Primitive((receiver, _) => receiver));
@@ -35,18 +35,12 @@ internal sealed class RubyIntegerClass : RubyClass
         DefineMethod("pred", new RubyMethod(false, (receiver, arguments, block) =>
         {
             if (!arguments.IsEmpty)
-                throw arityError(arguments.Length, block);
+                throw arityError(arguments.Length, 0, block);
             return receiver.IsSmallInteger
                 ? RubyValue.FromInteger(receiver.SmallInteger - 1, this)
                 : RubyValue.FromInteger(receiver.Integer - 1, this);
         }) { Arity = 0 });
-        var absoluteValue = Primitive((receiver, _) =>
-        {
-            if (receiver.IsSmallInteger)
-                return RubyValue.FromInteger(Math.Abs(receiver.SmallInteger), this);
-            var value = receiver.Integer;
-            return value.Sign < 0 ? RubyValue.FromInteger(-value, this) : receiver;
-        });
+        var absoluteValue = Primitive((receiver, _) => RubyInteger.AbsoluteValue(this, receiver));
         DefineMethod("abs", absoluteValue);
         DefineMethod("magnitude", absoluteValue);
         DefineMethod("bit_length", Primitive((receiver, _) => RubyValue.FromInteger(receiver.Integer.GetBitLength(), this)));
@@ -59,7 +53,7 @@ internal sealed class RubyIntegerClass : RubyClass
             return RubyValue.FromInteger(bytes, this);
         }));
 
-        RubyMethod Primitive(RubyMethodBody body) => new(false, body) { Arity = 0, ZeroArityError = arityError };
+        RubyMethod Primitive(RubyMethodBody body) => new(false, body) { Arity = 0, FixedArityError = arityError };
     }
 
     internal void InitializeArithmeticMethods(RubyFloatClass floatClass, RubyObject rubyTrue, RubyObject rubyFalse,
@@ -143,27 +137,25 @@ internal sealed class RubyIntegerClass : RubyClass
             return RubyValue.FromInteger(remainder, this);
         }));
 
-        DefineMethod("/", new RubyMethod(false, (receiver, arguments) => Divide(receiver, arguments, modulo: false)));
-        DefineMethod("%", new RubyMethod(false, (receiver, arguments) => Divide(receiver, arguments, modulo: true)));
+        DefineMethod("/", new RubyMethod(false, Divide));
 
         RubyRaisedException CannotCoerce(RubyValue operand) =>
             typeError($"{operand.GetClass(this).Name} can't be coerced into Integer");
 
-        RubyValue Divide(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool modulo)
+        RubyValue Divide(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
         {
             if (arguments.Length != 1)
                 throw argumentError(arguments.Length, "1");
-            if (arguments[0].Reference is RubyFloat floating && !modulo)
+            if (arguments[0].Reference is RubyFloat floating)
                 return new RubyFloat(floatClass, RubyFloat.FromInteger(receiver.Integer) / floating.Value);
             if (!arguments[0].IsInteger)
-                return modulo ? throw CannotCoerce(arguments[0]) : coerceDivision(receiver, arguments[0]);
+                return coerceDivision(receiver, arguments[0]);
 
             var divisor = arguments[0].Integer;
             if (divisor.IsZero)
                 throw zeroDivisionError();
 
-            var (quotient, remainder) = IntegerMath.DivMod(receiver.Integer, divisor);
-            return RubyValue.FromInteger(modulo ? remainder : quotient, this);
+            return RubyValue.FromInteger(IntegerMath.DivMod(receiver.Integer, divisor).Quotient, this);
         }
     }
 

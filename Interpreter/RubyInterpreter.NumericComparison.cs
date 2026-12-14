@@ -4,11 +4,64 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
+    private readonly RubyMethod nativeIntegerGreater;
     private readonly CatchScope comparableEqualityCatch = new(default, null);
     private bool insideOuterEquality;
 
     private RubyValue InvokeComparisonMethod(RubyValue receiver, string name, RubyValue other) =>
         InvokeRangeMethod(receiver, name, [other], null, null, null, null, initializeArityError: true);
+
+    private RubyValue NumericPositive(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        if (receiver.IsInteger && integerClass.FindMethod(">") is { } greater &&
+            greater.Method.HasSameImplementation(nativeIntegerGreater))
+            return Boolean(receiver.IsSmallInteger ? receiver.SmallInteger > 0 : receiver.Integer.Sign > 0);
+        return NumericCompareWithZero(receiver, ">");
+    }
+
+    private bool NumericIsNegative(RubyValue value)
+    {
+        if (value.IsInteger && IntegerLessIsBasic())
+            return value.IsSmallInteger ? value.SmallInteger < 0 : value.Integer.Sign < 0;
+        return IsTruthy(NumericCompareWithZero(value, "<"));
+    }
+
+    private RubyValue NumericArgument(RubyValue receiver)
+    {
+        // complex.c checks built-in signs even when Ruby's < has been replaced.
+        var negative = receiver switch
+        {
+            { IsSmallInteger: true } => receiver.SmallInteger < 0,
+            { Reference: RubyInteger integer } => integer.Value.Sign < 0,
+            { Reference: RubyFloat number } => number.Value < 0.0,
+            _ => NumericIsNegative(receiver)
+        };
+        return negative ? new RubyFloat(floatClass, Math.PI) : RubyValue.FromInteger(0, integerClass);
+    }
+
+    private RubyValue FloatArgument(RubyValue receiver)
+    {
+        var value = ((RubyFloat)receiver.Reference!).Value;
+        if (double.IsNaN(value))
+            return receiver;
+        if (!double.IsNegative(value))
+            return RubyValue.FromInteger(0, integerClass);
+
+        // complex.c reads PI from the original Math module even after ::Math is rebound.
+        return mathModule.TryGetOwnConstant("PI", out var pi) ? pi
+            : throw CreateNameError(-1, nameErrorClass, "PI", mathModule, "uninitialized constant Math::PI");
+    }
+
+    private RubyValue NumericCompareWithZero(RubyValue receiver, string operation)
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw SystemStackError();
+        var zero = RubyValue.FromInteger(0, integerClass);
+        var result = CheckNativeProtocol(receiver, operation, [zero], refreshDirectLookup: true, initializeArityError: true);
+        return result.IsUnset ? throw ComparisonError(receiver, zero) : result;
+    }
 
     private RubyValue ComparableEqual(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
@@ -136,7 +189,7 @@ public sealed partial class RubyInterpreter
     private RubyValue NumericCoercionFloat(RubyValue value)
     {
         if (value.Reference is RubyFloat) return value;
-        if (value.IsInteger) return new RubyFloat(floatClass, AdditionIntegerDouble(value));
+        if (value.IsInteger) return new RubyFloat(floatClass, IntegerToDouble(value));
         if (value.Reference is RubyString text) return new RubyFloat(floatClass, StrictNumericCoercionString(text));
         var block = objectClass.FrameBlocks.Current;
         if (value.Reference == nil || value.Reference == rubyTrue || value.Reference == rubyFalse)

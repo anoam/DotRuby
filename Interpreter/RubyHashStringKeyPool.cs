@@ -1,8 +1,7 @@
 namespace DotRuby.Interpreter;
 
-// Owned by this runtime's String class. Only new mutable bare String Hash
-// keys enter here; frozen inputs, metadata-bearing keys and ordinary String
-// snapshots never register. Native fstrings are weak VM entries too.
+// Owned by this runtime's String class. Direct literal freeze and bare mutable
+// String Hash keys share weak entries. Ordinary in-place freeze never registers.
 internal sealed class RubyHashStringKeyPool
 {
     private readonly Dictionary<ulong, LinkedList<WeakReference<RubyString>>> buckets = [];
@@ -40,7 +39,8 @@ internal sealed class RubyHashStringKeyPool
 
             // Hashing was already observed before insertion. Keep that saved
             // coderange and the exact tag, and detach any borrowed host bytes.
-            var frozen = source.Snapshot(frozen: true, copyBorrowed: true);
+            var frozen = source.FrozenSnapshot(canonical: true);
+            frozen.IsInterned = true;
             var node = bucket.AddLast(new WeakReference<RubyString>(frozen));
             cleanup.Enqueue((hash, node));
             return frozen;

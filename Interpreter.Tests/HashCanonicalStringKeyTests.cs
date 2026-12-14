@@ -106,6 +106,39 @@ s='m7-alias';t=s.b;x={s=>1}.keys[0];y={t=>1}.keys[0];s<<'!';t<<'?';puts x,y,s,t,
   var snapshot=a.GetType().GetMethod("Snapshot",BindingFlags.Instance|BindingFlags.NonPublic)!;
   var plain=snapshot.Invoke(a,[true,true])!;Assert.NotSame(x,plain);Assert.NotSame(plain,snapshot.Invoke(a,[true,true]));
  }
+ [Theory]
+ [InlineData(false, false)]
+ [InlineData(false, true)]
+ [InlineData(true, false)]
+ [InlineData(true, true)]
+ public void BorrowedMetadataRootsRefreshWithoutChangingPriorKeysOrSlices(bool json, bool optimize)
+ {
+  using var output = new StringWriter { NewLine = "\n" };
+  var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
+  Run(runtime, "$seed='x'; class String; def mark; @mark = true; self; end; end", json);
+  var external = new byte[800];
+  Array.Fill(external, (byte)'x');
+  SetGlobal(runtime, "$s", NewString(runtime, external));
+  Run(runtime, """
+      $key = {$s.mark => 1}.keys[0]
+      $whole = $s.byteslice(0..-1)
+      $tail = $s.byteslice(-616, 616)
+      $copy = ''.replace($s)
+      $live = $s.b
+      """, json);
+  external[^1] = (byte)'y';
+  Run(runtime, """
+      updated = {$s => 1}.keys[0]
+      puts [$key.equal?(updated), updated.equal?({$s => 1}.keys[0]), updated.getbyte(-1)].inspect
+      puts [$key.equal?({$whole.mark => 1}.keys[0]), $key.equal?({$copy.mark => 1}.keys[0])].inspect
+      puts [$key.getbyte(-1), $whole.getbyte(-1), $tail.getbyte(-1), $live.getbyte(-1)].inspect
+      $tail << '!'
+      $whole.setbyte(-1, 97)
+      puts [$key.getbyte(-1), $whole.getbyte(-1), $tail.getbyte(-2), $tail.getbyte(-1)].inspect
+      """, json);
+  Assert.Equal("[false, true, 121]\n[true, true]\n[120, 120, 120, 121]\n[120, 97, 120, 33]\n", output.ToString());
+  Assert.Equal((byte)'y', external[^1]);
+ }
  [Theory][InlineData(false)][InlineData(true)]
  public void PoolIsScopedToRuntimeAndDoesNotRootCanonicalStringsOrDeadBuckets(bool json)
  {

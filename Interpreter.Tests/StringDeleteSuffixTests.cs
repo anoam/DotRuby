@@ -127,7 +127,7 @@ public sealed class StringDeleteSuffixTests
         const string source = """
             class FreezingSuffix
              def initialize(p);@p=p;end
-             def to_str;puts 'convert';puts 'freeze hook';$s;@p;end
+             def to_str;puts 'convert';puts 'freeze hook';$s.freeze;@p;end
              private :to_str
             end
             ['','abc'].each do |initial|
@@ -144,7 +144,7 @@ public sealed class StringDeleteSuffixTests
               end
              end
             end
-            $s="\xFF\n".b;puts 'freeze hook';$s
+            $s="\xFF\n".b;puts 'freeze hook';$s.freeze
             begin;$s.delete_suffix!(FreezingSuffix.new('x'));rescue FrozenError=>e;puts e.message;end
             begin;$s.delete_suffix!;rescue ArgumentError=>e;puts e.message;end
             begin;$s.delete_suffix!(nil,nil);rescue ArgumentError=>e;puts e.message;end
@@ -164,11 +164,8 @@ public sealed class StringDeleteSuffixTests
             begin;'a'.delete_suffix!('a');rescue NoMethodError;puts 'bang private';end
             """;
         // Exact stdout from CRuby 3.3.5 and 3.4.11.
-        using var output = new FreezingWriter();
+        using var output = new StringWriter();
         var runtime = new RubyInterpreter(output, optimize ? new IdentityOptimizer() : null);
-        var globals = Globals(runtime);
-        output.Freeze = () => Reference(globals["$s"]!).GetType()
-            .GetProperty("IsFrozen", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Reference(globals["$s"]!), true);
         using var script = runtime.PrepareBytecode(source, useJson: json);
         script.Execute();
         Assert.Equal("a2d72ce05255fa615861e32444278fd8e35fb42cd0bf1bd985ea751cfdabda9f", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(output.ToString()))).ToLowerInvariant());
@@ -211,7 +208,7 @@ public sealed class StringDeleteSuffixTests
         Assert.Equal("xZ", type.GetProperty("Value")!.GetValue(source));
         Assert.Equal("2\n\"xé\"\nString\nString\n\"xé\"\n\"x\"\n\"xé\"\n\"x\"\n1\ntrue\n\"x\\xC3\\xA9\"\n7\ntrue\ntrue\n\"x!\"\n\"xé?\"\n\"xZ\"\n\"x\\xC3\\xA9\"\n7\n", output.ToString());
         // A frozen subclass still yields fresh, mutable base strings.
-        type.GetProperty("IsFrozen", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(source, true);
+        Run("$s.freeze");
         output.GetStringBuilder().Clear();
         Run("""
             $copy=$s.delete_suffix('Z');$unchanged=$s.delete_suffix('z')
@@ -224,16 +221,6 @@ public sealed class StringDeleteSuffixTests
     private static IDictionary Globals(RubyInterpreter runtime) =>
         (IDictionary)typeof(RubyInterpreter).GetField("globals", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
     private static object Reference(object value) => value.GetType().GetProperty("Reference")!.GetValue(value)!;
-
-    private sealed class FreezingWriter : StringWriter
-    {
-        public Action? Freeze { get; set; }
-        public override void Write(string? value)
-        {
-            if (value == "freeze hook") Freeze?.Invoke();
-            base.Write(value);
-        }
-    }
 
     private sealed class IdentityOptimizer : IPlanOptimizer
     {

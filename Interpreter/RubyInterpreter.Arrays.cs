@@ -54,7 +54,11 @@ public sealed partial class RubyInterpreter
         return array.Subsequence(arrayClass, (int)start, (int)length);
     }
 
-    private bool TryArraySliceRange(RubyValue selector, out RubyValue begin, out RubyValue end, out bool excludesEnd)
+    private bool TryArraySliceRange(RubyValue selector, out RubyValue begin, out RubyValue end, out bool excludesEnd) =>
+        TrySliceRange(selector, out begin, out end, out excludesEnd, checkProtocol: false);
+
+    private bool TrySliceRange(RubyValue selector, out RubyValue begin, out RubyValue end, out bool excludesEnd,
+        bool checkProtocol)
     {
         if (selector.Reference is RubyRange range)
         {
@@ -64,19 +68,24 @@ public sealed partial class RubyInterpreter
             return true;
         }
 
-        begin = end = nil;
+        RubyValue Probe(string name)
+        {
+            if (checkProtocol)
+                return CheckNativeProtocol(selector, name, [], refreshDirectLookup: true, initializeArityError: true);
+            return GetLookupClass(selector).FindMethod(name) is null ? default : InvokeCoercionMessage(selector, name, []);
+        }
+
+        end = nil;
         excludesEnd = false;
         // rb_range_values probes these private methods in sequence and stops
         // at the first missing method, falling back to numeric conversion.
-        if (GetLookupClass(selector).FindMethod("begin") is null)
-            return false;
-        begin = InvokeCoercionMessage(selector, "begin", []);
-        if (GetLookupClass(selector).FindMethod("end") is null)
-            return false;
-        end = InvokeCoercionMessage(selector, "end", []);
-        if (GetLookupClass(selector).FindMethod("exclude_end?") is null)
-            return false;
-        excludesEnd = IsTruthy(InvokeCoercionMessage(selector, "exclude_end?", []));
+        begin = Probe("begin");
+        if (begin.IsUnset) return false;
+        end = Probe("end");
+        if (end.IsUnset) return false;
+        var excluded = Probe("exclude_end?");
+        if (excluded.IsUnset) return false;
+        excludesEnd = IsTruthy(excluded);
         return true;
     }
 

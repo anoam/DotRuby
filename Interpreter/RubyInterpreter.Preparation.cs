@@ -524,7 +524,9 @@ public sealed partial class RubyInterpreter
             if (parts.Count == 0)
                 return scope.SourceEncoding == RubyEncodingKind.Utf8 ? new StringLiteral("") :
                     new EncodedStringLiteral(ReadOnlyMemory<byte>.Empty, scope.SourceEncoding);
-            if (parts is [StringLiteral or EncodedStringLiteral])
+            // A folded interpolation still has DSTR syntax in MRI. Only a
+            // sequence of lexical strings can qualify for literal freeze.
+            if (parts is [StringLiteral or EncodedStringLiteral] && nodes.All(part => part.Kind == "StringNode"))
                 return parts[0];
         }
         return new InterpolatedString(parts.ToArray(), Symbol: node.Kind == "InterpolatedSymbolNode")

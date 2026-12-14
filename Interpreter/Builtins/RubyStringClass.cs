@@ -32,8 +32,8 @@ public sealed class RubyStringClass : RubyClass
     internal RubyString Retag(RubyString value) => value.Retag(this, binary, binary: true);
     internal RubyEncoding Utf8Encoding => utf8;
 
-    internal RubyString SnapshotHashKey(RubyString value, ulong hash) =>
+    internal RubyString SnapshotHashKey(RubyString value, ulong? hash = null) =>
         value.SingletonClass is null && !value.HasInstanceVariables
-            ? hashKeys.GetOrCreate(value, hash)
-            : value.Snapshot(frozen: true, copyBorrowed: true);
+            ? hashKeys.GetOrCreate(value, hash ?? value.HashKey())
+            : value.FrozenSnapshot();
 }

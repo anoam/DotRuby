@@ -13,7 +13,7 @@ public sealed partial class RubyInterpreter
         if (right is null)
             return nil;
         var left = (RubyString)receiver.Reference!;
-        if (!TryCaseComparisonEncoding(left, right, out _))
+        if (!TryCompatibleStringEncoding(left, right, out _))
             return nil;
 
         // Native downcase(:fold) validates/maps each complete operand in order,

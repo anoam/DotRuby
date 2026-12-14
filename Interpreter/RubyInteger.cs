@@ -11,6 +11,14 @@ public sealed class RubyInteger : RubyObject
 
     public BigInteger Value { get; }
 
+    internal static RubyValue AbsoluteValue(RubyClass integerClass, RubyValue receiver)
+    {
+        if (receiver.IsSmallInteger)
+            return RubyValue.FromInteger(Math.Abs(receiver.SmallInteger), integerClass);
+        var value = receiver.Integer;
+        return value.Sign < 0 ? RubyValue.FromInteger(-value, integerClass) : receiver;
+    }
+
     internal static RubyValue Add(RubyClass integerClass, RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
     {
         var right = GetOperand("+", arguments);

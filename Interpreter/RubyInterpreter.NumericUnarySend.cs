@@ -17,9 +17,7 @@ public sealed partial class RubyInterpreter
             if (active.MethodName != methodName || !NativeValueIdentity(active.Receiver, receiver))
                 continue;
 
-            var description = ObjectAsString(receiver, initializeArityError: true);
-            if (description.Bytes.Contains((byte)0))
-                throw CreateBinaryMessageError(argumentErrorClass, "string contains null byte", block);
+            var description = NumericRecursionOperand(receiver, block);
             var message = callback == "-@" ? InspectDiagnostic("-", description) :
                 InspectDiagnostic("", description, "." + callback);
             throw NumericRecursionError(message, callback, block);
@@ -37,6 +35,16 @@ public sealed partial class RubyInterpreter
             throw;
         }
         finally { numericUnarySends.RemoveAt(numericUnarySends.Count - 1); }
+    }
+
+    private RubyString NumericRecursionOperand(RubyValue value, RubyBlock? block)
+    {
+        // MRI's PRIsVALUE reads a Symbol's name without sending to_s.
+        var description = value.Reference is RubySymbol symbol
+            ? SymbolNameString(symbol) : ObjectAsString(value, initializeArityError: true);
+        if (description.Bytes.Contains((byte)0))
+            throw CreateBinaryMessageError(argumentErrorClass, "string contains null byte", block);
+        return description;
     }
 
     private RubyValue NumericNonzero(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
