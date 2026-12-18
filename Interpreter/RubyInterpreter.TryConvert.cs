@@ -16,15 +16,20 @@ public sealed partial class RubyInterpreter
                 throw CreateBinaryMessageError(argumentErrorClass,
                     $"wrong number of arguments (given {arguments.Length}, expected 1)", block);
 
-            var value = arguments[0];
-            if (accepts(value)) return value;
-            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw SystemStackError();
-
-            var result = CheckNativeProtocol(value, protocol, [], refreshDirectLookup: true, initializeArityError: true);
-            if (result.IsUnset || result.Reference == nil) return nil;
-            if (accepts(result)) return result;
-            throw ConversionMismatch(value, target.Name, protocol, result, block);
+            return CheckConversion(arguments[0], target, protocol, accepts, block);
         }
+    }
+
+    private RubyValue CheckConversion(RubyValue value, RubyClass target, string protocol,
+        Func<RubyValue, bool> accepts, RubyBlock? block)
+    {
+        if (accepts(value)) return value;
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw SystemStackError();
+
+        var result = CheckNativeProtocol(value, protocol, [], refreshDirectLookup: true, initializeArityError: true);
+        if (result.IsUnset || result.Reference == nil) return nil;
+        if (accepts(result)) return result;
+        throw ConversionMismatch(value, target.Name, protocol, result, block);
     }
 
     // rb_to_int distinguishes a missing conversion from a converter returning nil.
@@ -44,19 +49,29 @@ public sealed partial class RubyInterpreter
         throw ConversionMismatch(value, "String", "to_str", result, block);
     }
 
-    private RubyValue RequiredConversion(RubyValue value, string target, string protocol, RubyBlock? block)
+    private RubyValue StrictToRational(RubyValue value, RubyBlock? block)
+    {
+        if (value.Reference is RubyRational) return value;
+        var result = RequiredConversion(value, "Rational", "to_r", block, implicitConversion: false);
+        if (result.Reference is RubyRational) return result;
+        throw ConversionMismatch(value, "Rational", "to_r", result, block);
+    }
+
+    private RubyValue RequiredConversion(RubyValue value, string target, string protocol, RubyBlock? block,
+        bool implicitConversion = true)
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw SystemStackError();
 
         var result = CheckNativeProtocol(value, protocol, [], refreshDirectLookup: true, initializeArityError: true);
         if (!result.IsUnset) return result;
 
+        var prefix = implicitConversion ? "no implicit conversion of " : "can't convert ";
         var name = value.Reference == nil ? "nil" : value.Reference == rubyTrue ? "true" :
             value.Reference == rubyFalse ? "false" : null;
         if (name is not null)
-            throw CreateBinaryMessageError(typeErrorClass, $"no implicit conversion of {name} into {target}", block);
+            throw CreateBinaryMessageError(typeErrorClass, $"{prefix}{name} into {target}", block);
         var type = ObjectAsString(value.GetClass(integerClass), initializeArityError: true);
-        var message = InspectDiagnostic("no implicit conversion of ", type, $" into {target}");
+        var message = InspectDiagnostic(prefix, type, $" into {target}");
         throw new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
     }
 

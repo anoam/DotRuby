@@ -21,10 +21,12 @@ public sealed partial class RubyInterpreter
     private readonly RubyEncoding binaryEncoding;
     private readonly RubyClass integerClass;
     private readonly RubyClass floatClass;
+    private readonly RubyClass rationalClass;
     private readonly RubyClass arrayClass;
     private readonly RubyModule warningModule;
     private readonly RubyModule mathModule;
     private readonly RubyClass hashClass;
+    private readonly RubyHash.KeyMethods hashKeyMethods;
     private readonly RubyClass enumeratorClass;
     private readonly RubyClass rangeClass;
     private readonly RubyClass procClass;
@@ -219,6 +221,7 @@ public sealed partial class RubyInterpreter
             { Arity = 0, FixedArityError = FixedArgumentError });
         var floatType = new RubyFloatClass(classClass, numericClass, stringClass, rubyTrue, rubyFalse);
         floatClass = floatType;
+        rationalClass = new RubyClass("Rational", classClass, numericClass);
         arrayClass = new RubyArrayClass(classClass, objectClass);
         var rectangular = new RubyMethod(false, (receiver, arguments, block) => arguments.IsEmpty
             ? new RubyArray(arrayClass, [receiver, RubyValue.FromInteger(0, integerClass)])
@@ -436,6 +439,7 @@ public sealed partial class RubyInterpreter
         procClass.DefineMethod("===", procCall);
         procClass.DefineMethod("eql?", new RubyMethod(false, ProcEql) { Arity = 1 });
         hashClass = new RubyClass("Hash", classClass, objectClass);
+        hashKeyMethods = new(StringHashKeysEqual, RationalKeyHash, RationalKeysEqual);
         DefineTryConvert(hashClass, "to_hash", static value => value.Reference is RubyHash);
         hashClass.Include(enumerable);
         hashDigMethod = new RubyMethod(false, HashDig);
@@ -669,14 +673,26 @@ public sealed partial class RubyInterpreter
             ? rubyFalse : throw ArgumentError(args.Length, "2")) { Arity = 2 };
         kernel.DefineMethod("respond_to?", defaultRespondTo);
         kernel.DefineMethod("respond_to_missing?", defaultRespondToMissing);
+        RubyClass[] immutableClasses = [nilClass, rubyTrue.Class, rubyFalse.Class, integerClass, floatClass, symbolClass, rationalClass];
+        kernel.DefineMethod("freeze", new RubyMethod(false, (receiver, arguments, block) =>
+            arguments.IsEmpty ? receiver : throw ZeroArgumentError(arguments.Length, block))
+            { Arity = 0, ReceiverClasses = immutableClasses });
         kernel.DefineMethod("frozen?", new RubyMethod(false, (receiver, _) =>
-            Boolean(((RubyString)receiver.Reference!).IsFrozen))
-            { Arity = 0, FixedArityError = FixedArgumentError, ReceiverClass = stringClass });
+            receiver.Reference is RubyString text ? Boolean(text.IsFrozen) : rubyTrue)
+            { Arity = 0, FixedArityError = FixedArgumentError, ReceiverClasses = [stringClass, .. immutableClasses] });
         objectClass.Include(kernel);
         kernel.DefineMethod("nil?", new RubyMethod(false, (_, arguments) =>
             arguments.IsEmpty ? rubyFalse : throw ArgumentError(arguments.Length, "0")));
         nilClass.DefineMethod("nil?", new RubyMethod(false, (_, arguments) =>
             arguments.IsEmpty ? rubyTrue : throw ArgumentError(arguments.Length, "0")));
+        nilClass.DefineMethod("to_i", new RubyMethod(false, (_, _) => RubyValue.FromInteger(0, integerClass))
+            { Arity = 0, FixedArityError = FixedArgumentError });
+        nilClass.DefineMethod("to_f", new RubyMethod(false, (_, _) => new RubyFloat(floatClass, 0.0))
+            { Arity = 0, FixedArityError = FixedArgumentError });
+        nilClass.DefineMethod("to_a", new RubyMethod(false, (_, arguments, block) =>
+            arguments.IsEmpty ? new RubyArray(arrayClass, []) : throw ZeroArgumentError(arguments.Length, block)) { Arity = 0 });
+        nilClass.DefineMethod("to_h", new RubyMethod(false, (_, arguments, block) =>
+            arguments.IsEmpty ? new RubyHash(hashClass, hashKeyMethods) : throw ZeroArgumentError(arguments.Length, block)) { Arity = 0 });
         kernel.DefineMethod("eql?", new RubyMethod(false, (receiver, args) =>
             args.Length == 1 ? Boolean(NativeValueIdentity(receiver, args[0])) : throw ArgumentError(args.Length, "1")) { Arity = 1 });
         kernel.DefineMethod("instance_of?", new RubyMethod(false, ObjectInstanceOf));
@@ -686,6 +702,7 @@ public sealed partial class RubyInterpreter
             arguments.Length == 1 ? NativeEqual(receiver, arguments[0])
                 ? RubyValue.FromInteger(0, integerClass) : nil : throw ArgumentError(arguments.Length, "1")));
         var kernelSingleton = GetSingletonClass(kernel, offset: -1);
+        InitializeRational(kernel, kernelSingleton);
         kernelSingleton.DefineMethod("require", new RubyMethod(false, (receiver, arguments, block, owner, sourceContext, _) =>
             arguments.Length == 1 ? RequireFeature(arguments[0], sourceContext, relative: false) : throw ArgumentError(arguments.Length, "1")));
         kernelSingleton.DefineMethod("require_relative", new RubyMethod(false, (receiver, arguments, block, owner, sourceContext, _) =>
@@ -721,6 +738,8 @@ public sealed partial class RubyInterpreter
         moduleClass.DefineMethod("===", new RubyMethod(false, (receiver, arguments) =>
             arguments.Length == 1 ? Boolean(IsAncestor(GetLookupClass(arguments[0]), (RubyModule)receiver.Reference!))
                 : throw ArgumentError(arguments.Length, "1")));
+        moduleClass.DefineMethod("include?", new RubyMethod(false, ModuleIncludes) { Arity = 1 });
+        moduleClass.DefineMethod("included_modules", new RubyMethod(false, ModuleIncludedModules) { Arity = 0 });
         integerClass.DefineMethod("==", new RubyMethod(false, (receiver, arguments) =>
             NumericEquals(receiver, arguments, caseEquality: false)));
         numericClass.DefineMethod("<=>", new RubyMethod(false, (receiver, arguments) =>
@@ -761,6 +780,27 @@ public sealed partial class RubyInterpreter
         floatClass.DefineMethod("next_float", FloatStepMethod(Math.BitIncrement));
         floatClass.DefineMethod("prev_float", FloatStepMethod(Math.BitDecrement));
         numericClass.DefineMethod("-@", new RubyMethod(false, NumericUnaryMinus) { Arity = 0 });
+        numericClass.DefineMethod("div", new RubyMethod(false, (receiver, arguments, block) =>
+            NumericDiv(receiver, BinaryNumericOperand(arguments, block), divisionPairs, block)) { Arity = 1 });
+        numericClass.DefineMethod("quo", new RubyMethod(false, NumericQuo) { Arity = 1 });
+        numericClass.DefineMethod("fdiv", new RubyMethod(false, NumericFdiv) { Arity = 1 });
+        numericClass.DefineMethod("%", InheritedModuloMethod());
+        numericClass.DefineMethod("modulo", InheritedModuloMethod());
+        numericClass.DefineMethod("divmod", new RubyMethod(false, InheritedDivMod) { Arity = 1 });
+        foreach (var name in new[] { "numerator", "denominator" })
+        {
+            numericClass.DefineMethod(name, new RubyMethod(false, (receiver, arguments, block) =>
+            {
+                if (!arguments.IsEmpty)
+                    throw ZeroArgumentError(arguments.Length, block);
+                if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                    throw SystemStackError();
+
+                // CRuby calls both methods dynamically. Even a non-Rational can supply the reader.
+                var fraction = InvokeRangeMethod(receiver, "to_r", [], null, null, null, null, initializeArityError: true);
+                return InvokeRangeMethod(fraction, name, [], null, null, null, null, initializeArityError: true);
+            }) { Arity = 0 });
+        }
         numericClass.DefineMethod("remainder", new RubyMethod(false, (receiver, arguments, block) =>
             NumericRemainder(receiver, BinaryNumericOperand(arguments, block), block)) { Arity = 1 });
         numericClass.DefineMethod("abs2", new RubyMethod(false, (receiver, arguments, block) =>
@@ -861,18 +901,18 @@ public sealed partial class RubyInterpreter
         mathModule.SetConstant("E", new RubyFloat(floatClass, Math.E));
         staticIdentifiers.UnionWith(mathModule.OwnConstantNames);
         integerType.InitializeArithmeticMethods(floatType, rubyTrue, rubyFalse, ArgumentError,
-            message => ClassTypeError(-1, message),
-            () => new RubyRaisedException(new RubyException(zeroDivisionErrorClass, "divided by 0"), -1),
-            message => new RubyRaisedException(new RubyException(rangeErrorClass, message), -1), CoerceDivision,
+            () => new RubyRaisedException(new RubyException(zeroDivisionErrorClass, "divided by 0"), -1), CoerceDivision,
             (receiver, operand) => CoerceNumeric(receiver, operand, "&", bitwise: true));
-        floatType.InitializeArithmeticMethods(stringClass, rubyTrue, rubyFalse, ArgumentError,
-            CoerceDivision);
+        floatType.InitializeArithmeticMethods(stringClass, ArgumentError);
         // Public numeric addition handles mixed numbers/coercion. The existing
         // integer-only static helper and guarded VM opcode keep their contracts.
         nativeIntegerPlus = new RubyMethod(false, IntegerPlus);
         integerClass.DefineMethod("+", nativeIntegerPlus);
         integerClass.DefineMethod("*", new RubyMethod(false, IntegerMultiply) { Arity = 1 });
+        integerClass.DefineMethod("**", new RubyMethod(false, IntegerPower) { Arity = 1 });
+        integerClass.DefineMethod("pow", new RubyMethod(false, IntegerPow) { Arity = -1 });
         integerClass.DefineMethod("div", new RubyMethod(false, IntegerDiv) { Arity = 1 });
+        integerClass.DefineMethod("fdiv", new RubyMethod(false, IntegerFdiv) { Arity = 1 });
         integerClass.DefineMethod("remainder", new RubyMethod(false, IntegerRemainder) { Arity = 1 });
         integerClass.DefineMethod("ceildiv", new RubyMethod(false, IntegerCeilDiv)
             { Arity = 1, FixedArityError = FixedArgumentError });
@@ -896,9 +936,9 @@ public sealed partial class RubyInterpreter
         DefineTryConvert(integerClass, "to_int", static value => value.IsInteger);
         integerClass.DefineMethod("digits", new RubyMethod(false, IntegerDigits) { Arity = -1 });
         integerClass.DefineMethod("floor", new RubyMethod(false, (receiver, arguments, block) =>
-            RoundIntegerDecimal(receiver, arguments, block, ceiling: false)) { Arity = -1 });
+            RoundIntegerDecimal(receiver, RoundingPrecision(arguments, block), block, ceiling: false)) { Arity = -1 });
         integerClass.DefineMethod("ceil", new RubyMethod(false, (receiver, arguments, block) =>
-            RoundIntegerDecimal(receiver, arguments, block, ceiling: true)) { Arity = -1 });
+            RoundIntegerDecimal(receiver, RoundingPrecision(arguments, block), block, ceiling: true)) { Arity = -1 });
         integerClass.DefineMethod("truncate", new RubyMethod(false, IntegerTruncate) { Arity = -1 });
         numericClass.DefineMethod("to_int", new RubyMethod(false, NumericToInteger) { Arity = 0 });
         integerClass.DefineMethod("to_f", new RubyMethod(false, (receiver, arguments, block) =>
@@ -909,8 +949,12 @@ public sealed partial class RubyInterpreter
         var floatToInteger = new RubyMethod(false, FloatToInteger) { Arity = 0 };
         floatClass.DefineMethod("to_i", floatToInteger);
         floatClass.DefineMethod("to_int", floatToInteger);
+        floatClass.DefineMethod("floor", new RubyMethod(false, FloatFloor) { Arity = -1 });
         floatClass.DefineMethod("+", new RubyMethod(false, FloatPlus));
         floatClass.DefineMethod("*", new RubyMethod(false, FloatMultiply) { Arity = 1 });
+        floatClass.DefineMethod("/", new RubyMethod(false, FloatDivide) { Arity = 1 });
+        floatClass.DefineMethod("quo", FloatQuotientMethod());
+        floatClass.DefineMethod("fdiv", FloatQuotientMethod());
         floatClass.DefineMethod("**", new RubyMethod(false, FloatPower) { Arity = 1 });
         nameErrorClass = new RubyClass("NameError", classClass, standardErrorClass);
         nameErrorClass.DefineMethod("initialize", new RubyMethod(true, InitializeNameError) { Arity = -1 });
@@ -921,7 +965,7 @@ public sealed partial class RubyInterpreter
         loadErrorClass.DefineMethod("path", new RubyMethod(false, (receiver, arguments) =>
             arguments.IsEmpty ? ReadInstanceVariable(receiver, "path") : throw ArgumentError(arguments.Length, "0")));
 
-        foreach (var specialClass in new[] { classClass, moduleClass, stringClass, encodingClass, arrayClass, integerClass, floatClass,
+        foreach (var specialClass in new[] { classClass, moduleClass, stringClass, encodingClass, arrayClass, integerClass, floatClass, rationalClass,
             symbolClass, nilClass, rubyTrue.Class, rubyFalse.Class, exceptionClass, standardErrorClass,
             runtimeErrorClass, frozenErrorClass, typeErrorClass, zeroDivisionErrorClass, rangeErrorClass, indexErrorClass, keyErrorClass, floatDomainErrorClass, encodingErrorClass, encodingCompatibilityErrorClass, procClass, nameErrorClass, noMethodErrorClass,
             scriptErrorClass, syntaxErrorClass, loadErrorClass, argumentErrorClass, localJumpErrorClass, systemStackErrorClass, uncaughtThrowErrorClass, noMatchingPatternErrorClass, noMatchingPatternKeyErrorClass, mathDomainErrorClass })
@@ -945,7 +989,7 @@ public sealed partial class RubyInterpreter
         foreach (var module in new RubyModule[]
         {
             objectClass.Superclass!, objectClass, moduleClass, classClass, kernel, comparable, enumerable, mathModule,
-            stringClass, numericClass, integerClass, floatClass, arrayClass, nilClass, rubyTrue.Class, rubyFalse.Class, symbolClass,
+            stringClass, numericClass, integerClass, floatClass, rationalClass, arrayClass, nilClass, rubyTrue.Class, rubyFalse.Class, symbolClass,
             exceptionClass, standardErrorClass, typeErrorClass, zeroDivisionErrorClass, rangeErrorClass, indexErrorClass, keyErrorClass, floatDomainErrorClass, encodingErrorClass, nameErrorClass, noMethodErrorClass,
             scriptErrorClass, syntaxErrorClass, loadErrorClass, runtimeErrorClass, frozenErrorClass,
             argumentErrorClass, localJumpErrorClass, systemStackErrorClass, uncaughtThrowErrorClass, noMatchingPatternErrorClass, noMatchingPatternKeyErrorClass, hashClass, rangeClass, procClass, encodingClass, enumeratorClass
@@ -1058,8 +1102,16 @@ public sealed partial class RubyInterpreter
         ? GetSingletonClass(value, offset: -1)
         : value.GetLookupClass(integerClass);
 
-    private RubyValue CoerceDivision(RubyValue receiver, RubyValue operand) =>
-        CoerceNumeric(receiver, operand, "/", bitwise: false);
+    private RubyValue CoerceDivision(RubyValue receiver, RubyValue operand, RubyBlock? block)
+    {
+        if (operand.Reference is not RubyRational right)
+            return CoerceNumeric(receiver, operand, "/", bitwise: false);
+
+        // numeric.c fix_divide constructs a reduced reciprocal only for tagged 1.
+        return IsTaggedOne(receiver)
+            ? CreateRational(right.Denominator, right.Numerator, block)
+            : CoerceBinaryArithmetic(receiver, operand, "/", block);
+    }
 
     private RubyValue CoerceNumeric(RubyValue receiver, RubyValue operand, string operation, bool bitwise)
     {

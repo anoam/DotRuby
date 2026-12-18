@@ -44,14 +44,18 @@ public sealed class StringFreezeTests
     }
 
     [Fact]
-    public void LimitsBuiltinPredicateToStringsAndInterningToOneRuntime()
+    public void PreservesFreezeScopeAndInternsStringsWithinOneRuntime()
     {
         var first = new RubyInterpreter(TextWriter.Null);
         var second = new RubyInterpreter(TextWriter.Null);
         var literal = first.Execute("'runtime'.freeze");
         Assert.Same(literal, first.Execute("{'runtime' => true}.keys[0]"));
         Assert.NotSame(literal, second.Execute("'runtime'.freeze"));
-        first.Execute("raise 'scope' if Object.new.respond_to?(:frozen?) || 1.respond_to?(:freeze)");
+        first.Execute("""
+            object = Object.new
+            raise 'scope' if object.respond_to?(:freeze) || object.respond_to?(:frozen?)
+            raise 'integer' unless 1.respond_to?(:freeze) && 1.frozen?
+            """);
     }
 
     private static readonly (string Name, string Source, string Expected)[] Fixtures =

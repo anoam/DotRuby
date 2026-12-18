@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
     {
         if (arguments.Length > 1) throw ArgumentError(arguments.Length, "0..1");
         var result = arguments.IsEmpty
-            ? new RubyHash(hashClass, StringHashKeysEqual)
+            ? new RubyHash(hashClass, hashKeyMethods)
             : MandatoryTallyHash(arguments[0]);
         if (!arguments.IsEmpty)
             CheckHashMutable(result);

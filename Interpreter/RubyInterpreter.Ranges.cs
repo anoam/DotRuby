@@ -185,7 +185,8 @@ public sealed partial class RubyInterpreter
         if (IsTruthy(InvokeEnumerableProtocol(start, beyond, [end], null)))
             return zero;
 
-        var result = RangeSizeDivide(InvokeRangeMethod(end, "-", [start], null, null, null, null, initializeArityError: true), unit);
+        var difference = InvokeRangeMethod(end, "-", [start], null, null, null, null, initializeArityError: true);
+        var result = InvokeEnumerableProtocolCore(difference, "div", [unit], null, initializeArityError: true);
         if (excludesEnd)
         {
             var scaled = InvokeEnumerableProtocolCore(result, "*", [unit], null, initializeArityError: true);
@@ -195,22 +196,4 @@ public sealed partial class RubyInterpreter
         }
         return InvokeEnumerableProtocol(result, "+", [unit], null);
     }
-
-    private RubyValue RangeSizeDivide(RubyValue receiver, RubyValue unit)
-    {
-        var lookup = GetLookupClass(receiver);
-        var numeric = integerClass.Superclass!;
-        if (receiver.IsInteger || !IsAncestor(lookup, numeric) || HasRangeSizeOverride(lookup, "div", numeric))
-            return InvokeEnumerableProtocolCore(receiver, "div", [unit], null, initializeArityError: true);
-
-        var quotient = NativeNumericDivQuotient(receiver, unit, dispatchMissing: true);
-        lookup = GetLookupClass(quotient);
-        var owner = quotient.IsInteger ? integerClass : quotient.Reference is RubyFloat ? floatClass : numeric;
-        return !IsAncestor(lookup, owner) || HasRangeSizeOverride(lookup, "floor", owner)
-            ? InvokeEnumerableProtocol(quotient, "floor", [], null)
-            : NativeNumericFloor(quotient);
-    }
-
-    private static bool HasRangeSizeOverride(RubyClass lookup, string name, RubyClass nativeOwner) =>
-        lookup.FindMethod(name) is { } method && HasComparisonBeforeNativeDefault(lookup, method.Entry, nativeOwner);
 }

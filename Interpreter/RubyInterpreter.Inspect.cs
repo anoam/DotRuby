@@ -15,7 +15,7 @@ public sealed partial class RubyInterpreter
         var inspected = ObjectAsString(InvokeRangeMethod(value, "inspect", [], null, null, null, null));
         return inspected.Encoding == utf8Encoding || inspected.AsciiOnly
             ? inspected
-            : stringClass.CreateAsciiString([], RubyStringFormatter.EscapeNonUtf8(inspected.Bytes));
+            : stringClass.CreateAsciiString([], RubyStringFormatter.Escape(inspected));
     }
 
     private RubyString InspectDiagnostic(string prefix, RubyString description, string suffix = "")

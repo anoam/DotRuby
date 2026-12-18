@@ -21,6 +21,7 @@ public sealed partial class RubyInterpreter
         DefineStringSuccessorBang("next!");
         stringClass.DefineMethod("to_f", new RubyMethod(false, StringToFloat));
         stringClass.DefineMethod("to_i", new RubyMethod(false, StringToInteger));
+        stringClass.DefineMethod("to_r", new RubyMethod(false, StringToRational) { Arity = 0 });
         stringClass.DefineMethod("hex", new RubyMethod(false, StringHex));
         stringClass.DefineMethod("oct", new RubyMethod(false, StringOct));
         stringClass.DefineMethod("force_encoding", new RubyMethod(false, StringForceEncoding));

@@ -16,7 +16,7 @@ public sealed partial class RubyInterpreter
             return copy;
         }
 
-        var result = RubyHash.CreateWithSize(hashClass, StringHashKeysEqual, source.Count);
+        var result = RubyHash.CreateWithSize(hashClass, hashKeyMethods, source.Count);
         Exception InsertionError() => new RubyRaisedException(new RubyException(runtimeErrorClass,
             "can't add a new key into hash during iteration"), -1);
         foreach (var (key, value) in source.CheckedEntries(InsertionError))

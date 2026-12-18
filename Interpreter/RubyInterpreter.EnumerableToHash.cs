@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
     {
         // enum_hashify_into uses rb_block_call WITHOUT keyword forwarding.
         // The native method wrapper has already made caller kwargs positional.
-        var result = new RubyHash(hashClass, StringHashKeysEqual);
+        var result = new RubyHash(hashClass, hashKeyMethods);
         InvokeEnumerableProtocol(receiver, "each", arguments, values =>
         {
             // rb_yield_values2 forwards argc/argv, not the keyword call flag.

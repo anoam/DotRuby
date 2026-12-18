@@ -33,7 +33,12 @@ public sealed partial class RubyInterpreter
             throw new RubyRaisedException(new RubyException(encodingErrorClass,
                 $"invalid symbol in encoding {text.Encoding.Name} :{RubyStringFormatter.Quote(text)}"), -1);
         var name = nameValue.Reference is RubySymbol symbol ? symbol.Name : ((RubyString)nameValue.Reference!).Value;
-        var includeAll = arguments.Length == 2 ? arguments[1] : (RubyValue)nil;
+        return RespondToName(receiver, name, arguments.Length == 2 ? arguments[1] : nil);
+    }
+
+    private RubyValue RespondToName(RubyValue receiver, string name, RubyValue includeAll,
+        bool initializeArityError = false)
+    {
         var includePrivate = IsTruthy(includeAll);
         var known = staticIdentifiers.Contains(name);
         if (known && GetLookupClass(receiver).FindMethod(name) is { } method && (includePrivate || !method.IsPrivate))
@@ -41,7 +46,7 @@ public sealed partial class RubyInterpreter
         // rb_check_id returns0 for unpinned dynamic symbols/unknown Strings.
         // That branch preserves the hook result AND original include_all value.
         var answer = RespondToMissing(receiver, name, known ? Boolean(includePrivate) : includeAll,
-            out _, pinName: known);
+            out _, pinName: known, initializeArityError: initializeArityError);
         return known ? Boolean(IsTruthy(answer)) : answer;
     }
 

@@ -13,7 +13,7 @@ public sealed partial class RubyInterpreter
         // Native captures every original pair before any lookup or block. End
         // this traversal before processing: callbacks may freely mutate hash.
         var pairs = hash.CheckedEntries(HashRejectInsertionError).ToArray();
-        var newKeys = new RubyHash(hashClass, StringHashKeysEqual);
+        var newKeys = new RubyHash(hashClass, hashKeyMethods);
         foreach (var (key, value) in pairs)
         {
             var newKey = mapping is not null && mapping.TryGet(key, out var mapped)

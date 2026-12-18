@@ -12,7 +12,7 @@ public sealed partial class RubyInterpreter
         if (arguments.IsEmpty && block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, "transform_keys", []);
         // Native rb_hash_new starts in AR, independently of source count/phase.
-        var result = new RubyHash(hashClass, StringHashKeysEqual);
+        var result = new RubyHash(hashClass, hashKeyMethods);
         foreach (var (key, value) in ((RubyHash)receiver.Reference!).CheckedEntries(HashRejectInsertionError))
         {
             var newKey = mapping is not null && mapping.TryGet(key, out var mapped)

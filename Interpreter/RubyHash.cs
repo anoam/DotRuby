@@ -1,14 +1,17 @@
 namespace DotRuby.Interpreter;
 
-internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> stringKeysEqual,
-    bool keywords = false) : RubyObject(type)
+internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, bool keywords = false) : RubyObject(type)
 {
-    private sealed class Entry(RubyValue key, RubyValue value, ulong? stringHash)
+    internal sealed record KeyMethods(Func<RubyValue, RubyValue, bool> StringEqual,
+        Func<RubyValue, ulong> RationalHash, Func<RubyValue, RubyValue, bool> RationalEqual);
+
+    private sealed class Entry(RubyValue key, RubyValue value, ulong? hash)
     {
         public RubyValue Key { get; set; } = key;
         public bool IsLive { get; set; } = true;
         public RubyValue Value { get; set; } = value;
-        public ulong? StringHash { get; set; } = stringHash;
+        // Historical name used by storage tests. Captures String and Rational hashes.
+        public ulong? StringHash { get; set; } = hash;
     }
 
     // Keep insertion order and the hash captured by each insertion path.
@@ -29,7 +32,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     // rb_hash_new_with_size chooses the initial table from the input size,
     // before duplicate insertion can reduce the resulting logical count.
     internal static RubyHash CreateWithSize(RubyClass type,
-        Func<RubyValue, RubyValue, bool> stringKeysEqual, int capacity) => new(type, stringKeysEqual)
+        RubyHash.KeyMethods keyMethods, int capacity) => new(type, keyMethods)
         {
             entries = new List<Entry>(capacity),
             hasStAssociationLookup = capacity > 8
@@ -40,7 +43,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         // Native rejects even an empty or identity table during checked iteration.
         if (IsCheckedIterationActive)
             throw iterationError();
-        var rebuilt = new RubyHash(Class, stringKeysEqual)
+        var rebuilt = new RubyHash(Class, keyMethods)
         {
             ComparesByIdentity = ComparesByIdentity,
             hasStAssociationLookup = hasStAssociationLookup
@@ -114,9 +117,9 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
             entry.StringHash = null;
     }
 
-    internal RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> stringKeysEqual,
+    internal RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods,
         RubySymbol firstKey, RubyValue firstValue, bool keywords = false)
-        : this(type, stringKeysEqual, keywords)
+        : this(type, keyMethods, keywords)
     {
         entries.Add(new Entry(firstKey, firstValue, null));
         count++;
@@ -165,18 +168,28 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         // Native hash_copy uses st_add_direct for an AR source copied into a
         // retained ST destination. That path observes each key's current hash;
         // other table combinations preserve captured hashes without hashing.
-        var rehashStrings = hasStAssociationLookup && !source.hasStAssociationLookup;
+        var rehashKeys = hasStAssociationLookup && !source.hasStAssociationLookup;
         ComparesByIdentity = source.ComparesByIdentity;
         hasStAssociationLookup |= source.hasStAssociationLookup;
         Clear();
+        if (rehashKeys)
+        {
+            // A Rational#hash callback can clear the small source table.
+            foreach (var (key, value) in source.Entries.ToArray())
+            {
+                var hash = KeyHash(key);
+                entries.Add(new Entry(key, value, hash));
+                count++;
+            }
+            return;
+        }
         var bound = source.entries.Count;
         for (var index = 0; index < bound; index++)
         {
             var entry = source.entries[index];
             if (!entry.IsLive)
                 continue;
-            entries.Add(new Entry(entry.Key, entry.Value,
-                rehashStrings ? KeyHash(entry.Key) : entry.StringHash));
+            entries.Add(new Entry(entry.Key, entry.Value, entry.StringHash));
             count++;
         }
     }
@@ -185,7 +198,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     // insertion hashes, without initialize, singleton methods or Ruby helpers.
     internal RubyHash Copy(bool keywords = false, RubyValue[]? excludedKeys = null)
     {
-        var copy = new RubyHash(Class, stringKeysEqual, keywords);
+        var copy = new RubyHash(Class, keyMethods, keywords);
         CopyInstanceVariablesTo(copy);
         copy.CopyDefaultsFrom(this);
         copy.hasStAssociationLookup = hasStAssociationLookup;
@@ -206,7 +219,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     // Filtering that private copy must not reinsert, snapshot or rehash keys.
     internal RubyHash CopyForReject(RubyClass baseHashClass)
     {
-        var copy = new RubyHash(baseHashClass, stringKeysEqual)
+        var copy = new RubyHash(baseHashClass, keyMethods)
         {
             ComparesByIdentity = ComparesByIdentity,
             hasStAssociationLookup = hasStAssociationLookup
@@ -325,9 +338,12 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
                 // The normal ST association lookup retains its key hashing but
                 // replaces eql? with query-to-stored rb_equal. General custom
                 // hash/eql and random native bucket collisions remain bounded.
-                var candidate = query.Reference is RubyString
-                    ? entry.Key.Reference is RubyString && hash == entry.StringHash
-                    : KeysEqual(query, entry.Key);
+                var candidate = query.Reference switch
+                {
+                    RubyString => entry.Key.Reference is RubyString && hash == entry.StringHash,
+                    RubyRational => entry.Key.Reference is RubyRational && hash == entry.StringHash,
+                    _ => KeysEqual(query, entry.Key)
+                };
                 if (candidate && equal(query, entry.Key) && entry.IsLive)
                 {
                     value = entry.Value;
@@ -347,9 +363,9 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
     internal bool TryGet(RubyValue key, out RubyValue value)
     {
         value = default;
-        // Native fresh-empty AR lookup returns before hashing (and observing a String's
-        // coderange). Set must still hash the first insertion independently.
-        if (count == 0)
+        // Empty AR skips hashing. Retained ST still calls Rational#hash.
+        // Keep the existing logical-empty String coderange policy.
+        if (count == 0 && !(hasStAssociationLookup && key.Reference is RubyRational))
             return false;
         var entry = Find(key, KeyHash(key));
         if (entry is null)
@@ -394,15 +410,12 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         // table, then converts and retries the original key in the ST table.
         if (!hasStAssociationLookup && count == 8)
         {
-            foreach (var existing in entries)
-                if (existing.IsLive)
-                    existing.StringHash = KeyHash(existing.Key);
-            hasStAssociationLookup = true;
+            PromoteTable();
             representationChangedError = representationError;
             UpdateDirectEntry(key, update, representationError, checkRepresentation);
             return;
         }
-        entries.Add(new Entry(key, replacement, hash));
+        entries.Add(new Entry(key, replacement, ComparesByIdentity ? null : hash));
         count++;
         hasStAssociationLookup |= count > 8;
     }
@@ -425,10 +438,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
             // coderanges without invoking Ruby String#hash overrides.
             if (!hasStAssociationLookup && count == 8)
             {
-                foreach (var existing in entries)
-                    if (existing.IsLive)
-                        existing.StringHash = KeyHash(existing.Key);
-                hasStAssociationLookup = true;
+                PromoteTable();
                 // A previously mutated retained key may now match. Native
                 // retries ST lookup with the original incoming object, before
                 // any insertion snapshot, and may yield a conflict at Count 8.
@@ -444,7 +454,7 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
             // ignores a singleton class. String subclasses remain live keys.
             if (!ComparesByIdentity && key.Reference is RubyString { IsFrozen: false, Class: RubyStringClass stringClass } text)
                 key = stringClass.SnapshotHashKey(text, hash!.Value);
-            entries.Add(new Entry(key, value, hash));
+            entries.Add(new Entry(key, value, ComparesByIdentity ? null : hash));
             count++;
             // CRuby's normal AR table converts on insertion of its ninth key.
             // Removal/clear do not turn a retained ST table back into AR.
@@ -473,13 +483,41 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
         }
     }
 
+    private void PromoteTable()
+    {
+        // hash.c ar_force_convert_table captures keys before calling Ruby.
+        // Publish hashes only after every callback succeeds. Deletions can
+        // release the original slots and nested writes can promote first.
+        var snapshot = entries.Where(entry => entry.IsLive)
+            .Select(entry => (Slot: entry, entry.Key, Hash: (ulong?)null)).ToArray();
+        for (var i = 0; i < snapshot.Length; i++)
+            snapshot[i].Hash = KeyHash(snapshot[i].Key);
+        if (hasStAssociationLookup)
+            return;
+        foreach (var (slot, key, hash) in snapshot)
+            if (slot.IsLive && slot.Key.HasSameIdentity(key))
+                slot.StringHash = hash;
+        hasStAssociationLookup = true;
+    }
+
     internal static bool KeysEqual(RubyValue left, RubyValue right) =>
         left.HasSameIdentity(right) ||
         (left.Reference is RubyInteger x && right.Reference is RubyInteger y && x.Value == y.Value) ||
+        (left.Reference is RubyRational r && right.Reference is RubyRational s && r.HasSameComponents(s)) ||
         (left.Reference is RubyString a && right.Reference is RubyString b && RubyString.EqualsBytesAndEncoding(a, b));
 
-    private ulong? KeyHash(RubyValue key) =>
-        !ComparesByIdentity && key.Reference is RubyString text ? text.HashKey() : null;
+    private ulong? KeyHash(RubyValue key)
+    {
+        if (ComparesByIdentity)
+            return null;
+        if (key.Reference is RubyString text)
+            return text.HashKey();
+        if (key.Reference is not RubyRational)
+            return null;
+        var hash = keyMethods.RationalHash(key);
+        // The callback can switch this same table to identity comparison.
+        return ComparesByIdentity ? null : hash;
+    }
 
     internal bool TryDelete(RubyValue key, out RubyValue value)
     {
@@ -634,9 +672,12 @@ internal sealed class RubyHash(RubyClass type, Func<RubyValue, RubyValue, bool> 
                 if (!entry.IsLive || hash != entry.StringHash)
                     continue;
                 var equal = ComparesByIdentity ? RubyInterpreter.NativeValueIdentity(key, entry.Key)
-                    : key.Reference is RubyString && entry.Key.Reference is RubyString
-                    ? stringKeysEqual(key, entry.Key)
-                    : KeysEqual(key, entry.Key);
+                    : (key.Reference, entry.Key.Reference) switch
+                    {
+                        (RubyString, RubyString) => keyMethods.StringEqual(key, entry.Key),
+                        (RubyRational, RubyRational) => keyMethods.RationalEqual(key, entry.Key),
+                        _ => KeysEqual(key, entry.Key)
+                    };
                 if (equal && entry.IsLive)
                     return entry;
             }

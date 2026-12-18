@@ -8,8 +8,7 @@ internal sealed class RubyFloatClass : RubyClass
         RubyObject rubyTrue, RubyObject rubyFalse) : base("Float", rubyClass, numericClass) { }
 
     internal void InitializeArithmeticMethods(RubyStringClass stringClass,
-        RubyObject rubyTrue, RubyObject rubyFalse, Func<int, string, RubyRaisedException> argumentError,
-        Func<RubyValue, RubyValue, RubyValue> coerceDivision)
+        Func<int, string, RubyRaisedException> argumentError)
     {
         var display = new RubyMethod(false, (receiver, arguments) =>
             arguments.IsEmpty ? stringClass.CreateAsciiString([], Format(((RubyFloat)receiver.Reference!).Value)) :
@@ -18,16 +17,6 @@ internal sealed class RubyFloatClass : RubyClass
         DefineMethod("inspect", display);
         DefineMethod("-@", new RubyMethod(false, (receiver, arguments) => arguments.IsEmpty
             ? new RubyFloat(this, -((RubyFloat)receiver.Reference!).Value) : throw argumentError(arguments.Length, "0")));
-        DefineMethod("/", new RubyMethod(false, (receiver, arguments) =>
-        {
-            if (arguments.Length != 1)
-                throw argumentError(arguments.Length, "1");
-            var floating = arguments[0].Reference as RubyFloat;
-            if (floating is null && !arguments[0].IsInteger)
-                return coerceDivision(receiver, arguments[0]);
-            var divisor = floating?.Value ?? RubyFloat.FromInteger(arguments[0].Integer);
-            return new RubyFloat(this, ((RubyFloat)receiver.Reference!).Value / divisor);
-        }));
     }
 
     internal static string Format(double value)

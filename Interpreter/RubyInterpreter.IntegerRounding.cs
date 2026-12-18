@@ -5,7 +5,7 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private int IntegerRoundingPrecision(ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    private int RoundingPrecision(ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length > 1)
             throw CreateBinaryMessageError(argumentErrorClass,
@@ -16,7 +16,7 @@ public sealed partial class RubyInterpreter
 
     private RubyValue IntegerTruncate(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        var precision = IntegerRoundingPrecision(arguments, block);
+        var precision = RoundingPrecision(arguments, block);
         if (precision >= 0) return receiver;
 
         // CRuby 3.3.14 int_round_zero_p checks the byte bound before int_pow can warn.
@@ -37,10 +37,8 @@ public sealed partial class RubyInterpreter
         return RubyValue.FromInteger(value.Sign < 0 ? floor + scale.Integer : floor, integerClass);
     }
 
-    private RubyValue RoundIntegerDecimal(RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
-        RubyBlock? block, bool ceiling)
+    private RubyValue RoundIntegerDecimal(RubyValue receiver, int precision, RubyBlock? block, bool ceiling)
     {
-        var precision = IntegerRoundingPrecision(arguments, block);
         if (precision >= 0) return receiver;
 
         // For finite scales ceil(x) = -floor(-x), with no Ruby arithmetic sends.

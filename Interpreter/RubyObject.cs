@@ -246,7 +246,7 @@ public class RubyModule : RubyObject
                         effectiveVisibility = methodEntry.Visibility;
                         break;
                     case MethodEntryKind.Method:
-                        if (methodEntry.Method!.ReceiverClass is { } required && !Inherits(required))
+                        if (methodEntry.Method!.ReceiverClasses is { } required && !InheritsAny(required))
                             continue;
                         return new ResolvedMethod(methodEntry.Method!, entry, effectiveVisibility);
                 }
@@ -256,10 +256,10 @@ public class RubyModule : RubyObject
         return null;
     }
 
-    private bool Inherits(RubyClass required)
+    private bool InheritsAny(RubyClass[] required)
     {
         for (var type = this as RubyClass; type is not null; type = type.Superclass)
-            if (type == required) return true;
+            if (Array.IndexOf(required, type) >= 0) return true;
         return false;
     }
 }
@@ -847,11 +847,11 @@ internal sealed class RubyMethod
     internal Func<int, int, RubyBlock?, RubyRaisedException>? FixedArityError { get; init; }
 
     // A partial Kernel implementation can retain its actual lookup position
-    // without advertising support to receivers outside its implemented class.
-    internal RubyClass? ReceiverClass { get; init; }
+    // without advertising support outside the implemented receiver classes.
+    internal RubyClass[]? ReceiverClasses { get; init; }
 
     internal RubyMethod WithVisibility(bool isPrivate) => new(isPrivate, implementation)
-        { FixedKeywords = FixedKeywords, Arity = Arity, FixedArityError = FixedArityError, ReceiverClass = ReceiverClass };
+        { FixedKeywords = FixedKeywords, Arity = Arity, FixedArityError = FixedArityError, ReceiverClasses = ReceiverClasses };
 
     public RubyValue Invoke(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null)

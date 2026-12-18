@@ -5,6 +5,81 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
+    private readonly HashSet<EqualityPair> divisionPairs = [];
+    private readonly HashSet<EqualityPair> divModPairs = [];
+    private readonly HashSet<EqualityPair> remainderPairs = [];
+
+    private RubyValue NumericDiv(RubyValue receiver, RubyValue divisor, HashSet<EqualityPair> active,
+        RubyBlock? block)
+    {
+        CheckNumericComparisonStack();
+        if (NativeEqual(RubyValue.FromInteger(0, integerClass), divisor))
+            throw ZeroDivisionError(block);
+
+        var quotient = InvokeNumericOperator(receiver, "/", divisor, active, block);
+        // A custom Numeric may inherit num_floor, which converts via rb_Float
+        // and calls flo_floor directly. Preserve its position before Object.
+        if (!quotient.IsInteger && quotient.Reference is not RubyFloat)
+        {
+            var lookup = GetLookupClass(quotient);
+            var numeric = integerClass.Superclass!;
+            if (IsAncestor(lookup, numeric) && (lookup.FindMethod("floor") is not { } method ||
+                !HasComparisonBeforeNativeDefault(lookup, method.Entry, numeric)))
+            {
+                using var scope = objectClass.FrameBlocks.Enter(null);
+                return FloatFloor(NumericCoercionFloat(quotient), [], null);
+            }
+        }
+        return InvokeRangeMethod(quotient, "floor", [], null, null, null, null, initializeArityError: true);
+    }
+
+    private RubyMethod InheritedModuloMethod()
+    {
+        // MRI keys the recursion guard by the native method name. A call to %
+        // inside modulo's div callback can enter div again for the same pair.
+        HashSet<EqualityPair> active = [];
+        return new RubyMethod(false, (receiver, arguments, block) =>
+            NumericModulo(receiver, BinaryNumericOperand(arguments, block), active, block)) { Arity = 1 };
+    }
+
+    private RubyValue NumericModulo(RubyValue receiver, RubyValue divisor, HashSet<EqualityPair> active,
+        RubyBlock? block)
+    {
+        CheckNumericComparisonStack();
+        var quotient = InvokeNumericOperator(receiver, "div", divisor, active, block);
+        var product = InvokeRangeMethod(divisor, "*", [quotient], null, null, null, null, initializeArityError: true);
+        return InvokeRangeMethod(receiver, "-", [product], null, null, null, null, initializeArityError: true);
+    }
+
+    private RubyValue InheritedDivMod(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        var divisor = BinaryNumericOperand(arguments, block);
+        // CRuby 3.3.14 on x86-64 evaluates num_modulo first. Both native
+        // bodies run under the divmod name, so their guarded sends share a set.
+        var remainder = NumericModulo(receiver, divisor, divModPairs, block);
+        var quotient = NumericDiv(receiver, divisor, divModPairs, block);
+        return new RubyArray(arrayClass, [quotient, remainder]);
+    }
+
+    // num_funcall1 guards just the operator, with separate pair sets per native method.
+    private RubyValue InvokeNumericOperator(RubyValue left, string operation, RubyValue right,
+        HashSet<EqualityPair> active, RubyBlock? block)
+    {
+        var pair = new EqualityPair(left, right);
+        if (!active.Add(pair))
+        {
+            var named = char.IsAsciiLetterOrDigit(operation[0]);
+            var message = InspectDiagnostic("", NumericRecursionOperand(left, block),
+                named ? $".{operation}(" : operation);
+            AppendBufferString(message, NumericRecursionOperand(right, block));
+            if (named)
+                AppendBytes(message, ")"u8, message.Encoding);
+            throw NumericRecursionError(message, operation, block);
+        }
+        try { return InvokeRangeMethod(left, operation, [right], null, null, null, null, initializeArityError: true); }
+        finally { active.Remove(pair); }
+    }
+
     private RubyValue IntegerDiv(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         var other = BinaryNumericOperand(arguments, block);
@@ -79,25 +154,13 @@ public sealed partial class RubyInterpreter
         return IntegerRemainderValue(receiver, divisor, receiver.Integer % divisor);
     }
 
-    private readonly HashSet<EqualityPair> remainderPairs = [];
-
     private RubyValue NumericRemainder(RubyValue left, RubyValue right, RubyBlock? block)
     {
         CheckNumericComparisonStack();
         if (!IsAncestor(right.GetClass(integerClass), integerClass.Superclass!))
             (left, right) = NumericCoercionPair(left, right, block);
 
-        // num_funcall1 guards only the % send on the post-coercion pair.
-        var pair = new EqualityPair(left, right);
-        if (!remainderPairs.Add(pair))
-        {
-            var message = InspectDiagnostic("", NumericRecursionOperand(left, block), "%");
-            AppendBufferString(message, NumericRecursionOperand(right, block));
-            throw NumericRecursionError(message, "%", block);
-        }
-        RubyValue result;
-        try { result = InvokeRangeMethod(left, "%", [right], null, null, null, null, initializeArityError: true); }
-        finally { remainderPairs.Remove(pair); }
+        var result = InvokeNumericOperator(left, "%", right, remainderPairs, block);
 
         if (NativeEqual(result, RubyValue.FromInteger(0, integerClass)))
             return result;

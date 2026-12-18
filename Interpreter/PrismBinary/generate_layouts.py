@@ -89,6 +89,7 @@ retained = {
     "RangeNode": "left right",
     "IntegerNode": "value",
     "FloatNode": "value",
+    "RationalNode": "numerator denominator",
     "SingletonClassNode": "locals expression body",
     "BlockNode": "locals parameters body",
     "LambdaNode": "locals parameters body",

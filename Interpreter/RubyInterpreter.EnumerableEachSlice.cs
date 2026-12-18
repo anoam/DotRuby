@@ -1,12 +1,9 @@
-using System.Numerics;
 using DotRuby.Core;
 
 namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private readonly List<(RubyValue Dividend, RubyValue Divisor)> dividingNumericPairs = [];
-
     private RubyValue EnumerableEachSlice(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         var keywords = !arguments.IsEmpty &&
@@ -78,48 +75,6 @@ public sealed partial class RubyInterpreter
             return RubyValue.FromInteger(IntegerMath.DivMod(adjusted.Integer, length).Quotient, integerClass);
 
         var divisor = RubyValue.FromInteger(length, integerClass);
-        var lookup = GetLookupClass(adjusted);
-        var numeric = floatClass.Superclass!;
-        if (lookup.FindMethod("div") is not null || !IsAncestor(lookup, numeric))
-            return InvokeCoercionMessage(adjusted, "div", [divisor]);
-
-        var quotient = NativeNumericDivQuotient(adjusted, divisor);
-        var quotientLookup = GetLookupClass(quotient);
-        if (quotientLookup.FindMethod("floor") is not null || !IsAncestor(quotientLookup, numeric))
-            return InvokeCoercionMessage(quotient, "floor", []);
-        return NativeNumericFloor(quotient);
-    }
-
-    private RubyValue NativeNumericFloor(RubyValue quotient)
-    {
-        if (quotient.IsInteger)
-            return quotient;
-
-        // Numeric#floor converts through to_f, then calls the native Float floor body.
-        var number = ((RubyFloat)NumericCoercionFloat(quotient).Reference!).Value;
-        if (!double.IsFinite(number))
-            throw new RubyRaisedException(new RubyException(floatDomainErrorClass, RubyFloatClass.Format(number)), -1);
-        return RubyValue.FromInteger(new BigInteger(Math.Floor(number)), integerClass);
-    }
-
-    private RubyValue NativeNumericDivQuotient(RubyValue dividend, RubyValue divisor, bool dispatchMissing = false)
-    {
-        if (NativeEqual(RubyValue.FromInteger(0, integerClass), divisor))
-            throw new RubyRaisedException(new RubyException(zeroDivisionErrorClass, "divided by 0"), -1);
-
-        // num_funcall1 guards only the dynamic /, keyed by the ordered VALUE pair.
-        foreach (var pair in dividingNumericPairs)
-            if (NativeValueIdentity(pair.Dividend, dividend) && NativeValueIdentity(pair.Divisor, divisor))
-                throw new RubyRaisedException(new RubyException(nameErrorClass,
-                    ConvertToString(dividend).Value + "/" + ConvertToString(divisor).Value), -1);
-
-        dividingNumericPairs.Add((dividend, divisor));
-        try
-        {
-            return dispatchMissing
-                ? InvokeEnumerableProtocol(dividend, "/", [divisor], null)
-                : InvokeCoercionMessage(dividend, "/", [divisor]);
-        }
-        finally { dividingNumericPairs.RemoveAt(dividingNumericPairs.Count - 1); }
+        return InvokeCoercionMessage(adjusted, "div", [divisor]);
     }
 }

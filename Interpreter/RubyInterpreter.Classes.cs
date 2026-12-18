@@ -6,6 +6,46 @@ public sealed partial class RubyInterpreter
 {
     private sealed record ConstantScope(RubyModule Namespace, ConstantScope? Outer);
 
+    private RubyValue ModuleIncludes(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (arguments.Length != 1)
+            throw FixedArgumentError(arguments.Length, 1, block);
+
+        var value = arguments[0];
+        if (value.Reference is not RubyModule target || target is RubyClass)
+        {
+            var literal = value.Reference == nil ? "nil" : value.Reference == rubyTrue ? "true" :
+                value.Reference == rubyFalse ? "false" : null;
+            if (literal is not null)
+                throw CreateBinaryMessageError(typeErrorClass, $"wrong argument type {literal} (expected Module)", block);
+            var type = ObjectAsString(value.GetClass(integerClass), initializeArityError: true);
+            var message = InspectDiagnostic("wrong argument type ", type, " (expected Module)");
+            throw new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
+        }
+
+        foreach (var module in IncludedModules(receiver))
+            if (module == target)
+                return rubyTrue;
+        return rubyFalse;
+    }
+
+    private RubyValue ModuleIncludedModules(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        var modules = IncludedModules(receiver).Select(module => (RubyValue)module).ToArray();
+        return new RubyArray(arrayClass, modules).WithNativeDefaultGrowth();
+    }
+
+    private static IEnumerable<RubyModule> IncludedModules(RubyValue receiver)
+    {
+        // Ancestors skips prepend heads. Only embedded entries have a host, even
+        // when a prepend puts the receiver's own origin after a mixin.
+        foreach (var entry in ((RubyModule)receiver.Reference!).Ancestors())
+            if (entry.Host is not null)
+                yield return entry.Module;
+    }
+
     private RubyModule OpenModule(ConstantSite target, RubyModule owner)
     {
         if (owner.TryGetOwnConstant(target.Name, out var existing))
@@ -66,7 +106,7 @@ public sealed partial class RubyInterpreter
                 ? rubyClass.Superclass is { } parent ? GetSingletonClass(parent, offset) : classClass
                 : instance.Class;
             var singletonClass = new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass) { IsSingletonClass = true };
-            if (instance is RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
+            if (instance is RubyRational or RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
                 GuardFrozenSingleton(instance, singletonClass, offset);
             return singletonClass;
         });

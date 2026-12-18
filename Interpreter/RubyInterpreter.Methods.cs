@@ -110,7 +110,7 @@ public sealed partial class RubyInterpreter
         }
 
         RubyObject instance = IsAncestor(type, hashClass)
-            ? new RubyHash(type, StringHashKeysEqual)
+            ? new RubyHash(type, hashKeyMethods)
             : new RubyObject(type);
         type.FindMethod("initialize")!.Value.Invoke(instance, arguments, block);
         return instance;
@@ -370,7 +370,7 @@ public sealed partial class RubyInterpreter
 
     internal RubyHash PackFixedKeywords(string[] names, ReadOnlySpan<RubyValue> values)
     {
-        var hash = new RubyHash(hashClass, StringHashKeysEqual, InternSymbol(names[0]), values[0], keywords: true);
+        var hash = new RubyHash(hashClass, hashKeyMethods, InternSymbol(names[0]), values[0], keywords: true);
         for (var i = 1; i < names.Length; i++)
             hash.Set(InternSymbol(names[i]), values[i]);
         return hash;
@@ -400,7 +400,7 @@ public sealed partial class RubyInterpreter
 
         if (parameters.HasKeywordRest && supplied is not null && parameters.Keywords.Length == 0)
             return supplied.Copy();
-        RubyHash? remaining = parameters.HasKeywordRest ? new RubyHash(hashClass, StringHashKeysEqual) : null;
+        RubyHash? remaining = parameters.HasKeywordRest ? new RubyHash(hashClass, hashKeyMethods) : null;
         if (supplied is null || supplied.Count == 0)
             return remaining;
 
@@ -426,7 +426,7 @@ public sealed partial class RubyInterpreter
         if (parameters.Keywords.Length == 0 && !parameters.HasKeywordRest)
             return null;
 
-        var forwarded = new RubyHash(hashClass, StringHashKeysEqual, keywords: true);
+        var forwarded = new RubyHash(hashClass, hashKeyMethods, keywords: true);
         var rest = parameters.KeywordRest is { } slot ? ConvertToHash(ReadLocal(frame, slot), offset) : anonymous;
         if (rest is not null && parameters.Keywords.Length == 0)
             return rest.Copy(keywords: true);
@@ -480,7 +480,9 @@ public sealed partial class RubyInterpreter
                 $"can't modify frozen {type}: {text}"), offset);
         }
 
-        if (instance is RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
+        // CRuby 3.3.14 freezes heap Floats too (numeric.c:1032). rb_ivar_set
+        // checks the internal flag independently of the Ruby frozen? method.
+        if (instance is RubyFloat or RubyRational or RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
             throw FrozenWriteError(instance, null, offset);
         if (instance is RubyClass singleton)
             singleton.CheckSingletonMutable(methodTable: false);

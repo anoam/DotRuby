@@ -132,6 +132,14 @@ public sealed partial class RubyInterpreter
                 case Opcode.Float:
                     stack[top++] = new RubyFloat(floatClass, program.Floats[instruction.Operand]);
                     break;
+                case Opcode.Rational:
+                {
+                    var site = program.Rationals[instruction.Operand];
+                    stack[top++] = site.Value ??= CreateRational(
+                        RubyValue.FromInteger(site.Literal.Numerator, integerClass),
+                        RubyValue.FromInteger(site.Literal.Denominator, integerClass), block: null);
+                    break;
+                }
                 case Opcode.String:
                 {
                     var textLiteral = new RubyString(stringClass, utf8Encoding, program.Strings[instruction.Operand]);
@@ -241,7 +249,7 @@ public sealed partial class RubyInterpreter
                     stack[--top] = default;
                     break;
                 case Opcode.Hash:
-                    stack[top++] = new RubyHash(hashClass, StringHashKeysEqual, keywords: instruction.Operand != 0);
+                    stack[top++] = new RubyHash(hashClass, hashKeyMethods, keywords: instruction.Operand != 0);
                     break;
                 case Opcode.HashSet:
                     ((RubyHash)stack[top - 3].Reference!).SetLiteral(stack[top - 2], stack[top - 1]);
@@ -730,7 +738,7 @@ public sealed partial class RubyInterpreter
 
     private enum Opcode
     {
-        SmallInteger, Integer, Float, String, ByteString, Lambda, Intrinsic, ReadLocal, WriteLocal, WriteMultipleLocals, Pop, Jump,
+        SmallInteger, Integer, Float, Rational, String, ByteString, Lambda, Intrinsic, ReadLocal, WriteLocal, WriteMultipleLocals, Pop, Jump,
         JumpIfFalse, JumpIfTrue, JumpIfNil, CheckMethodName, Send, OptPlus, Raise, Return,
         OptLessThan, OptLessThanOrEqual, OptGreaterThan, OptGreaterThanOrEqual, OptEqual,
         Transfer, BlockBreak, Array, ToString, Interpolate, ResolveNamespace, ReadConstant, WriteConstant, OpenClass,
@@ -777,6 +785,12 @@ public sealed partial class RubyInterpreter
     }
 
     private sealed record ByteStringLiteral(byte[] Bytes, RubyEncodingKind Encoding);
+    // A frozen literal belongs to its instruction, even when an optimizer
+    // shares an equal plan node across multiple occurrences.
+    private sealed record RationalSite(RationalLiteral Literal)
+    {
+        public RubyRational? Value { get; set; }
+    }
     private sealed record Interpolation(object?[] Parts, int DynamicCount, bool Symbol, RubyEncodingKind SourceEncoding);
     private sealed record BytecodeRescue(BytecodeProgram[] Types, LocalSlot? Target, BytecodeProgram Body);
     private sealed record BytecodeHandler(BytecodeProgram Body, BytecodeRescue[] Rescues,
@@ -784,7 +798,8 @@ public sealed partial class RubyInterpreter
     private readonly record struct CrossLoopSite(object Target, LoopAction Action);
     private readonly record struct LoopDestination(int Depth, int Body, int Check, int End);
     private sealed record MultiWriteSite(int Offset, LocalSlot[] Targets);
-    private sealed record BytecodeProgram(Instruction[] Instructions, BigInteger[] Integers, double[] Floats, string[] Strings,
+    private sealed record BytecodeProgram(Instruction[] Instructions, BigInteger[] Integers, double[] Floats,
+        RationalSite[] Rationals, string[] Strings,
         ByteStringLiteral[] StringLiterals,
         BytecodeCallSite[] Calls, Unsupported[] Errors, ControlTransfer[] Transfers, ConstantSite[] Constants,
         BytecodeClass[] Classes, BytecodeMethod[] Methods, Interpolation[] Interpolations, int LocalCount, int StackSize,
@@ -811,6 +826,7 @@ public sealed partial class RubyInterpreter
         private readonly List<Instruction> instructions = [];
         private readonly List<BigInteger> integers = [];
         private readonly List<double> floats = [];
+        private readonly List<RationalSite> rationals = [];
         private readonly List<string> strings = [];
         private readonly List<ByteStringLiteral> stringLiterals = [];
         private readonly List<BytecodeCallSite> calls = [];
@@ -844,7 +860,8 @@ public sealed partial class RubyInterpreter
         {
             CompileExpression(body);
             Emit(new Instruction(Opcode.Return));
-            return new BytecodeProgram(instructions.ToArray(), integers.ToArray(), floats.ToArray(), strings.ToArray(), stringLiterals.ToArray(),
+            return new BytecodeProgram(instructions.ToArray(), integers.ToArray(), floats.ToArray(),
+                rationals.ToArray(), strings.ToArray(), stringLiterals.ToArray(),
                 calls.ToArray(), errors.ToArray(), transfers.ToArray(), constants.ToArray(), classes.ToArray(),
                 methods.ToArray(), interpolations.ToArray(), localCount, maxDepth, handlers.ToArray(),
                 crossLoops.ToArray(), loops, retryTarget, block ? blockToken : null, definitions.ToArray(), patterns.ToArray(), arrayShapes.ToArray(),
@@ -867,6 +884,10 @@ public sealed partial class RubyInterpreter
                 case FloatLiteral literal:
                     Emit(new Instruction(Opcode.Float, floats.Count), stackChange: 1);
                     floats.Add(literal.Value);
+                    break;
+                case RationalLiteral literal:
+                    Emit(new Instruction(Opcode.Rational, rationals.Count), stackChange: 1);
+                    rationals.Add(new RationalSite(literal));
                     break;
                 case StringLiteral literal:
                     Emit(new Instruction(Opcode.String, strings.Count), stackChange: 1);
@@ -1340,7 +1361,7 @@ public sealed partial class RubyInterpreter
         }
 
         private static bool NativeStaticArrayElement(Expression value) =>
-            value is SmallIntegerLiteral or IntegerLiteral or FloatLiteral or SymbolLiteral ||
+            value is SmallIntegerLiteral or IntegerLiteral or FloatLiteral or RationalLiteral or SymbolLiteral ||
             value is Intrinsic { Value: IntrinsicValue.Nil or IntrinsicValue.True or IntrinsicValue.False };
 
         private static int NativeArgumentSplatBoundary(Expression[] elements)
@@ -1653,8 +1674,7 @@ public sealed partial class RubyInterpreter
             var allStatic = true;
             var run = 0;
             foreach (var element in elements)
-                if (element is SmallIntegerLiteral or IntegerLiteral or FloatLiteral or SymbolLiteral ||
-                    element is Intrinsic { Value: IntrinsicValue.Nil or IntrinsicValue.True or IntrinsicValue.False })
+                if (NativeStaticArrayElement(element))
                 {
                     if (++run >= 64) return false;
                 }

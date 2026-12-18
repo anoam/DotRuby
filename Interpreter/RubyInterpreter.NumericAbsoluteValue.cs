@@ -100,11 +100,15 @@ public sealed partial class RubyInterpreter
         finally { coercionDepth--; }
     }
 
-    private (RubyValue Left, RubyValue Right) NumericCoercionPair(RubyValue left, RubyValue right, RubyBlock? block)
+    private (RubyValue Left, RubyValue Right) NumericCoercionPair(RubyValue left, RubyValue right, RubyBlock? block) =>
+        CheckNumericCoercionPair(left, right, block, allowNil: false) ?? throw NumericCoercionFailure(left, right, block);
+
+    private (RubyValue Left, RubyValue Right)? CheckNumericCoercionPair(
+        RubyValue left, RubyValue right, RubyBlock? block, bool allowNil)
     {
         var result = CheckNativeProtocol(right, "coerce", [left], refreshDirectLookup: true, initializeArityError: true);
-        if (result.IsUnset)
-            throw NumericCoercionFailure(left, right, block);
+        if (result.IsUnset || (allowNil && result.Reference == nil))
+            return null;
         if (result.Reference is not RubyArray { Count: 2 } pair)
             throw CreateBinaryMessageError(typeErrorClass, "coerce must return [x, y]", block);
         return (pair[0], pair[1]);

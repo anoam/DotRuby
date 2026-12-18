@@ -39,13 +39,25 @@ internal static class RubyStringFormatter
         return result.Append('"').ToString();
     }
 
-    // rb_str_escape has no quotes and preserves printable ASCII, including
-    // double quote and backslash. Used for non-ASCII binary/US-ASCII results.
-    internal static string EscapeNonUtf8(ReadOnlySpan<byte> bytes)
+    internal static bool IsPrintable(RubyString text)
     {
+        if (!text.Encoding.TryGetText(text.Bytes, out var value)) return false;
+        foreach (var rune in value.EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned)
+                return false;
+        return true;
+    }
+
+    // rb_str_escape has no quotes and preserves printable ASCII, including
+    // double quote and backslash. Invalid bytes always use hexadecimal escapes.
+    internal static string Escape(RubyString text)
+    {
+        var bytes = text.Bytes;
         var result = new StringBuilder(bytes.Length);
-        foreach (var b in bytes)
+        for (var i = 0; i < bytes.Length; i++)
         {
+            var b = bytes[i];
             switch (b)
             {
                 case 0: result.Append("\\0"); break;
@@ -59,7 +71,16 @@ internal static class RubyStringFormatter
                 case 27: result.Append("\\e"); break;
                 case 127: result.Append("\\c?"); break;
                 case >= 32 and <= 126: result.Append((char)b); break;
-                default: result.Append($"\\x{b:X2}"); break;
+                default:
+                    if (text.Encoding.Kind == RubyEncodingKind.Utf8 &&
+                        Rune.DecodeFromUtf8(bytes[i..], out var rune, out var consumed) == OperationStatus.Done)
+                    {
+                        result.Append(rune.Value <= 0xffff ? $"\\u{rune.Value:X4}" : $"\\u{{{rune.Value:X}}}");
+                        i += consumed - 1;
+                    }
+                    else
+                        result.Append($"\\x{b:X2}");
+                    break;
             }
         }
         return result.ToString();

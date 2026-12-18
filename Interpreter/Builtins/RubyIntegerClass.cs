@@ -58,8 +58,7 @@ internal sealed class RubyIntegerClass : RubyClass
 
     internal void InitializeArithmeticMethods(RubyFloatClass floatClass, RubyObject rubyTrue, RubyObject rubyFalse,
         Func<int, string, RubyRaisedException> argumentError,
-        Func<string, RubyRaisedException> typeError, Func<RubyRaisedException> zeroDivisionError,
-        Func<string, RubyRaisedException> rangeError, Func<RubyValue, RubyValue, RubyValue> coerceDivision,
+        Func<RubyRaisedException> zeroDivisionError, Func<RubyValue, RubyValue, RubyBlock?, RubyValue> coerceDivision,
         Func<RubyValue, RubyValue, RubyValue> coerceBitwise)
     {
         DefineMethod("-@", new RubyMethod(false, (receiver, arguments) =>
@@ -90,66 +89,16 @@ internal sealed class RubyIntegerClass : RubyClass
                 return isEven == even ? rubyTrue : rubyFalse;
             }));
 
-        DefineMethod("**", new RubyMethod(false, (receiver, arguments) =>
-        {
-            if (arguments.Length != 1)
-                throw argumentError(arguments.Length, "1");
-            if (!arguments[0].IsInteger)
-                throw CannotCoerce(arguments[0]);
-
-            var exponent = arguments[0].Integer;
-            if (exponent.Sign < 0)
-                throw rangeError("negative exponent requires Rational support");
-            if (exponent.IsZero)
-                return RubyValue.FromInteger(1, this);
-            if (exponent.IsOne)
-                return receiver;
-
-            var value = receiver.Integer;
-            if (value >= -1 && value <= 1)
-                return value.Sign < 0 && exponent.IsEven ? RubyValue.FromInteger(1, this) : receiver;
-            if (exponent > int.MaxValue)
-                throw rangeError("exponent is too large");
-
-            return RubyValue.FromInteger(BigInteger.Pow(value, (int)exponent), this);
-        }));
-
-        DefineMethod("pow", new RubyMethod(false, (receiver, arguments) =>
-        {
-            if (arguments.Length != 2)
-                throw argumentError(arguments.Length, "2");
-            if (!arguments[0].IsInteger)
-                throw typeError("Integer#pow() 2nd argument not allowed unless a 1st argument is integer");
-
-            var exponent = arguments[0].Integer;
-            if (exponent.Sign < 0)
-                throw rangeError("Integer#pow() 1st argument cannot be negative when 2nd argument specified");
-            if (!arguments[1].IsInteger)
-                throw typeError("Integer#pow() 2nd argument not allowed unless all arguments are integers");
-
-            var modulus = arguments[1].Integer;
-            if (modulus.IsZero)
-                throw zeroDivisionError();
-
-            var remainder = BigInteger.ModPow(receiver.Integer, exponent, BigInteger.Abs(modulus));
-            if (!remainder.IsZero && remainder.Sign != modulus.Sign)
-                remainder += modulus;
-            return RubyValue.FromInteger(remainder, this);
-        }));
-
         DefineMethod("/", new RubyMethod(false, Divide));
 
-        RubyRaisedException CannotCoerce(RubyValue operand) =>
-            typeError($"{operand.GetClass(this).Name} can't be coerced into Integer");
-
-        RubyValue Divide(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+        RubyValue Divide(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
         {
             if (arguments.Length != 1)
                 throw argumentError(arguments.Length, "1");
             if (arguments[0].Reference is RubyFloat floating)
                 return new RubyFloat(floatClass, RubyFloat.FromInteger(receiver.Integer) / floating.Value);
             if (!arguments[0].IsInteger)
-                return coerceDivision(receiver, arguments[0]);
+                return coerceDivision(receiver, arguments[0], block);
 
             var divisor = arguments[0].Integer;
             if (divisor.IsZero)

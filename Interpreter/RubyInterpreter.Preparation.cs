@@ -373,6 +373,21 @@ public sealed partial class RubyInterpreter
         if (type == "FloatNode")
             return new FloatLiteral(node.Get<double>("value"));
 
+        if (type == "RationalNode")
+        {
+            var numerator = node.Get<BigInteger>("numerator");
+            // Prism 1.6 counts fractional separators in the decimal scale.
+            // It may already have reduced the pair (1.2_5r becomes 1/8),
+            // so restore the missing factor on the numerator.
+            var source = scope.SourceBytes.AsSpan(node.Offset);
+            var token = source[..source.IndexOf((byte)'r')];
+            var point = token.IndexOf((byte)'.');
+            var separators = point < 0 ? 0 : token[(point + 1)..].Count((byte)'_');
+            if (separators > 0)
+                numerator *= BigInteger.Pow(10, separators);
+            return new RationalLiteral(numerator, node.Get<BigInteger>("denominator"));
+        }
+
         if (type == "SelfNode")
             return new Intrinsic(IntrinsicValue.Self);
         if (type == "TrueNode")

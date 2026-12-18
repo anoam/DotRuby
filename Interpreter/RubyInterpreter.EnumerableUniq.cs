@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
     {
         if (!arguments.IsEmpty) throw ArgumentError(arguments.Length, "0");
 
-        var entries = new RubyHash(hashClass, StringHashKeysEqual);
+        var entries = new RubyHash(hashClass, hashKeyMethods);
         InvokeEnumerableProtocol(receiver, "each", [], values =>
         {
             values = RubyMethod.StripKeywords(values);

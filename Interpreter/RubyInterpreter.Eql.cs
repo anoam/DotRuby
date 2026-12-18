@@ -45,6 +45,8 @@ public sealed partial class RubyInterpreter
             return Boolean(other.Reference is RubyInteger b && big.Value == b.Value);
         if (receiver.Reference is RubyFloat)
             return Boolean(other.Reference is RubyFloat && EndpointsEqual(receiver, other));
+        if (receiver.Reference is RubyRational)
+            return Boolean(other.Reference is RubyRational && NativeEqual(receiver, other));
         // Numeric subclasses with ordinary allocation have MRI type T_OBJECT,
         // as do ordinary user instances and Exception. TYPE is not CLASS_OF.
         var ordinary = other.Reference is { } obj &&

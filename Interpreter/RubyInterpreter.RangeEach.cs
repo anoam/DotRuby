@@ -56,15 +56,15 @@ public sealed partial class RubyInterpreter
         return receiver;
     }
 
-    private bool RangeRespondsTo(RubyValue receiver, string name)
+    private bool RangeRespondsTo(RubyValue receiver, string name, bool initializeArityError = false)
     {
         var symbol = (RubyValue)InternSymbol(name);
         var method = GetLookupClass(receiver).FindMethod("respond_to?");
         // rb_respond_to gives an override just the Symbol and uses basic
         // lookup when respond_to? is missing.
         return IsTruthy(method is { } hook && !hook.Method.HasSameImplementation(defaultRespondTo)
-            ? hook.Invoke(receiver, [symbol])
-            : ObjectRespondTo(receiver, [symbol]));
+            ? InvokeProtocolHook(hook, receiver, [symbol], initializeArityError)
+            : RespondToName(receiver, name, nil, initializeArityError));
     }
 
     private void YieldRangeIntegers(RubyValue current, RubyValue end, bool excludesEnd, RubyBlock block)

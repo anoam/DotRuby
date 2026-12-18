@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
         var source = (RubyHash)receiver.Reference!;
         // Native bypasses every query for an initially empty source. Otherwise
         // the argument count, not the number of hits, selects the initial phase.
-        var result = RubyHash.CreateWithSize(hashClass, StringHashKeysEqual,
+        var result = RubyHash.CreateWithSize(hashClass, hashKeyMethods,
             source.Count == 0 ? 0 : arguments.Length);
         if (source.ComparesByIdentity)
             result.CompareByIdentity(() => new InvalidOperationException());

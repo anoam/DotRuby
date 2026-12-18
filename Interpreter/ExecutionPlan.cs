@@ -80,6 +80,7 @@ public sealed record ExecutionPlan(ExecutionPlan.Expression Body, int LocalCount
     public sealed record SmallIntegerLiteral(long Value) : Expression;
     public sealed record IntegerLiteral(BigInteger Value) : Expression;
     public sealed record FloatLiteral(double Value) : Expression;
+    internal sealed record RationalLiteral(BigInteger Numerator, BigInteger Denominator) : Expression;
     public sealed record Intrinsic(IntrinsicValue Value) : Expression;
     public sealed record Unsupported(int Offset, string Message) : Expression;
 

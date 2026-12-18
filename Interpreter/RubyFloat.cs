@@ -40,6 +40,39 @@ public sealed class RubyFloat(RubyClass rubyClass, double value) : RubyObject(ru
         return BitConverter.Int64BitsToDouble(raw);
     }
 
+    // Both Rational#to_f and Integer#fdiv arrive here with a reduced pair and nonzero divisor.
+    internal static double ReducedIntegerQuotient(RubyValue numerator, RubyValue denominator)
+    {
+        // CRuby 3.3.14 fix_fdiv_double promotes a tagged pair at |divisor| >= 2**53.
+        // rb_big_fdiv_double still divides a finite Bignum by any tagged divisor directly.
+        if (denominator.IsSmallInteger)
+        {
+            if (numerator.IsSmallInteger && Math.Abs(denominator.SmallInteger) < (1L << 53))
+                return (double)numerator.SmallInteger / denominator.SmallInteger;
+            if (!numerator.IsSmallInteger)
+            {
+                var value = FromInteger(numerator.Integer);
+                if (double.IsFinite(value))
+                    return value / denominator.SmallInteger;
+            }
+        }
+
+        // big_fdiv_int retains two 32-bit limbs. The shift acts on the signed divisor.
+        var y = denominator.Integer;
+        var shift = checked((int)BigInteger.Abs(y).GetBitLength()) - 64;
+        return ScaledQuotient(numerator.Integer, y >> shift, shift);
+    }
+
+    internal static double ScaledQuotient(BigInteger x, BigInteger significand, int exponent)
+    {
+        // big_fdiv keeps four to five limbs in x, truncating the quotient before rounding.
+        var shift = checked((int)BigInteger.Abs(x).GetBitLength()) - 128;
+        if (shift > 0)
+            shift = Math.Max(0, shift - 32);
+        var quotient = (x >> shift) / significand;
+        return Math.ScaleB(FromInteger(quotient), shift - exponent);
+    }
+
     internal static bool EqualsInteger(double value, BigInteger integer)
     {
         if (!double.IsFinite(value))

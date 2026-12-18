@@ -10,7 +10,7 @@ public sealed partial class RubyInterpreter
             return new RubyMethodEnumerator(enumeratorClass, receiver, "group_by", [],
                 RubyMethodEnumeratorSize.EnumerableSize);
 
-        var result = new RubyHash(hashClass, StringHashKeysEqual);
+        var result = new RubyHash(hashClass, hashKeyMethods);
         InvokeEnumerableProtocol(receiver, "each", [], values =>
         {
             values = RubyMethod.StripKeywords(values);

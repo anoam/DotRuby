@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
         if (!arguments.IsEmpty)
             throw ArgumentError(arguments.Length, "0");
         var source = (RubyArray)receiver.Reference!;
-        var result = RubyHash.CreateWithSize(hashClass, StringHashKeysEqual, source.Count);
+        var result = RubyHash.CreateWithSize(hashClass, hashKeyMethods, source.Count);
         for (var i = 0; i < source.Count; i++)
         {
             var element = source[i];

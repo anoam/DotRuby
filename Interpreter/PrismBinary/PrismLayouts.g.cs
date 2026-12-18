@@ -130,7 +130,7 @@ internal static class PrismLayouts
         new("PreExecutionNode", false, "O l l l"),
         new("ProgramNode", true, "C:locals n:statements"),
         new("RangeNode", true, "O:left O:right l"),
-        new("RationalNode", false, "i i"),
+        new("RationalNode", true, "i:numerator i:denominator"),
         new("RedoNode", true, ""),
         new("RegularExpressionNode", false, "l l l s"),
         new("RequiredKeywordParameterNode", true, "c:name l"),
