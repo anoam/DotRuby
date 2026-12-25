@@ -21,6 +21,7 @@ public class RubyException : RubyObject
 
     // Ruby keeps the bytes and tag, including data with no CLR text representation.
     internal RubyString? RetainedMessage { get; set; }
+    internal Func<RubyString>? DeferredMessage { get; set; }
 }
 
 public sealed class RubyNameError : RubyException
@@ -36,6 +37,9 @@ public sealed class RubyNameError : RubyException
     private RubyObject receiver;
     public string Name => name;
     public RubyObject Receiver => receiver;
+
+    internal RubyValue RubyName { get; set; }
+    internal RubyValue RubyReceiver { get; set; }
 
     internal void SetNameAndReceiver(string? name, RubyObject? receiver)
     {

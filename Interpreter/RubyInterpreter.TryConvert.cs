@@ -65,14 +65,20 @@ public sealed partial class RubyInterpreter
         var result = CheckNativeProtocol(value, protocol, [], refreshDirectLookup: true, initializeArityError: true);
         if (!result.IsUnset) return result;
 
+        throw MissingConversion(value, target, block, implicitConversion);
+    }
+
+    private RubyRaisedException MissingConversion(RubyValue value, string target, RubyBlock? block,
+        bool implicitConversion)
+    {
         var prefix = implicitConversion ? "no implicit conversion of " : "can't convert ";
         var name = value.Reference == nil ? "nil" : value.Reference == rubyTrue ? "true" :
             value.Reference == rubyFalse ? "false" : null;
         if (name is not null)
-            throw CreateBinaryMessageError(typeErrorClass, $"{prefix}{name} into {target}", block);
+            return CreateBinaryMessageError(typeErrorClass, $"{prefix}{name} into {target}", block);
         var type = ObjectAsString(value.GetClass(integerClass), initializeArityError: true);
         var message = InspectDiagnostic(prefix, type, $" into {target}");
-        throw new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
+        return new RubyRaisedException(CreateException(typeErrorClass, [message], block), -1);
     }
 
     private RubyRaisedException ConversionMismatch(RubyValue value, string target, string protocol,

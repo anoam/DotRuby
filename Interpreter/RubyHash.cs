@@ -1,21 +1,28 @@
+using System.Runtime.CompilerServices;
+
 namespace DotRuby.Interpreter;
 
 internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, bool keywords = false) : RubyObject(type)
 {
     internal sealed record KeyMethods(Func<RubyValue, RubyValue, bool> StringEqual,
-        Func<RubyValue, ulong> RationalHash, Func<RubyValue, RubyValue, bool> RationalEqual);
+        Func<RubyValue, bool> UsesObjectHash, Func<RubyValue, ulong?> OtherHash,
+        Func<RubyValue, RubyValue, bool> Eql);
+
+    internal const long MinimumHash = -(1L << 62);
+
+    internal static ulong CaptureSmallHash(long hash) => unchecked((ulong)(hash == 0 ? MinimumHash : hash));
 
     private sealed class Entry(RubyValue key, RubyValue value, ulong? hash)
     {
         public RubyValue Key { get; set; } = key;
         public bool IsLive { get; set; } = true;
         public RubyValue Value { get; set; } = value;
-        // Historical name used by storage tests. Captures String and Rational hashes.
+        // Historical name used by storage tests. Captures normal key hashes.
         public ulong? StringHash { get; set; } = hash;
     }
 
     // Keep insertion order and the hash captured by each insertion path.
-    // Other key kinds retain the existing identity/integer model.
+    // Key kinds without a captured hash use the identity fallback.
     private List<Entry> entries = [];
     private int count;
     private int traversalDepth;
@@ -26,7 +33,6 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
 
     internal bool ComparesByIdentity { get; private set; }
 
-    // Private object-model state; Ruby-visible Object/Hash freeze is not yet exposed.
     internal bool IsFrozen { get; set; }
 
     // rb_hash_new_with_size chooses the initial table from the input size,
@@ -38,11 +44,8 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
             hasStAssociationLookup = capacity > 8
         };
 
-    internal void Rehash(Func<Exception> iterationError, Func<Exception> insertionError)
+    internal void Rehash(Func<Exception> insertionError)
     {
-        // Native rejects even an empty or identity table during checked iteration.
-        if (IsCheckedIterationActive)
-            throw iterationError();
         var rebuilt = new RubyHash(Class, keyMethods)
         {
             ComparesByIdentity = ComparesByIdentity,
@@ -65,6 +68,7 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                 // temporary table owns its payload until the complete rebuild.
                 var key = original.Key;
                 var value = original.Value;
+                var previousHash = original.StringHash;
                 var hash = rebuilt.KeyHash(key);
                 var duplicate = rebuilt.Find(key, hash);
                 if (duplicate is not null)
@@ -76,6 +80,13 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                     rebuilt.count++;
                     survivors.Add((original, replacement));
                 }
+                // Native AR rehash validates a live source slot with another
+                // query-directed comparison after the temporary insertion.
+                // Retain full captured hashes and managed slot lifetimes.
+                if (!rebuilt.hasStAssociationLookup && !hasStAssociationLookup && original.IsLive &&
+                    (key.Reference is RubyInteger or RubyFloat ||
+                        key.Reference is not RubyRational && keyMethods.UsesObjectHash(key)))
+                    _ = Find(key, previousHash);
             }
             // Commit only after all callbacks succeed. Keep surviving Entry
             // identities so an older ordinary Find never reads a freed slot.
@@ -121,7 +132,7 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         RubySymbol firstKey, RubyValue firstValue, bool keywords = false)
         : this(type, keyMethods, keywords)
     {
-        entries.Add(new Entry(firstKey, firstValue, null));
+        entries.Add(new Entry(firstKey, firstValue, CaptureSmallHash(RuntimeHelpers.GetHashCode(firstKey))));
         count++;
     }
 
@@ -174,7 +185,7 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         Clear();
         if (rehashKeys)
         {
-            // A Rational#hash callback can clear the small source table.
+            // A hash callback can clear the small source table.
             foreach (var (key, value) in source.Entries.ToArray())
             {
                 var hash = KeyHash(key);
@@ -267,8 +278,14 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
     {
         var originalRepresentation = hasStAssociationLookup;
         var previousError = checkedInsertionError;
-        checkedIterationDepth++;
-        checkedInsertionError = insertionError;
+        // Frozen hashes still need stable slots. Native foreach only adds an
+        // iteration guard when the receiver was mutable on entry.
+        var guardIteration = !IsFrozen;
+        if (guardIteration)
+        {
+            checkedIterationDepth++;
+            checkedInsertionError = insertionError;
+        }
         traversalDepth++;
         try
         {
@@ -289,8 +306,11 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         }
         finally
         {
-            checkedIterationDepth--;
-            checkedInsertionError = previousError;
+            if (guardIteration)
+            {
+                checkedIterationDepth--;
+                checkedInsertionError = previousError;
+            }
             EndTraversal();
         }
     }
@@ -322,8 +342,12 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         if (ComparesByIdentity || !hasStAssociationLookup || count == 0)
             return false;
         var previousError = checkedInsertionError;
-        checkedIterationDepth++;
-        checkedInsertionError = insertionError;
+        var guardIteration = !IsFrozen;
+        if (guardIteration)
+        {
+            checkedIterationDepth++;
+            checkedInsertionError = insertionError;
+        }
         traversalDepth++;
         try
         {
@@ -336,14 +360,8 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                 if (!entry.IsLive)
                     continue;
                 // The normal ST association lookup retains its key hashing but
-                // replaces eql? with query-to-stored rb_equal. General custom
-                // hash/eql and random native bucket collisions remain bounded.
-                var candidate = query.Reference switch
-                {
-                    RubyString => entry.Key.Reference is RubyString && hash == entry.StringHash,
-                    RubyRational => entry.Key.Reference is RubyRational && hash == entry.StringHash,
-                    _ => KeysEqual(query, entry.Key)
-                };
+                // replaces eql? with query-to-stored rb_equal.
+                var candidate = hash.HasValue ? hash == entry.StringHash : KeysEqual(query, entry.Key);
                 if (candidate && equal(query, entry.Key) && entry.IsLive)
                 {
                     value = entry.Value;
@@ -355,19 +373,22 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         finally
         {
             EndTraversal();
-            checkedIterationDepth--;
-            checkedInsertionError = previousError;
+            if (guardIteration)
+            {
+                checkedIterationDepth--;
+                checkedInsertionError = previousError;
+            }
         }
     }
 
     internal bool TryGet(RubyValue key, out RubyValue value)
     {
         value = default;
-        // Empty AR skips hashing. Retained ST still calls Rational#hash.
-        // Keep the existing logical-empty String coderange policy.
-        if (count == 0 && !(hasStAssociationLookup && key.Reference is RubyRational))
+        // Retained ST still calls Ruby hash hooks. Built-in keys keep their
+        // logical-empty lookup policy, including String cache state.
+        if (count == 0 && !(hasStAssociationLookup && keyMethods.UsesObjectHash(key)))
             return false;
-        var entry = Find(key, KeyHash(key));
+        var entry = Find(key, ProbeHash(key));
         if (entry is null)
             return false;
         value = entry.Value;
@@ -393,9 +414,9 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         Func<Exception> representationError, bool checkRepresentation = false)
     {
         var wasSt = hasStAssociationLookup;
-        var hash = KeyHash(key);
-        var entry = Find(key, hash);
-        var replacement = update(entry is not null, entry?.Value ?? default);
+        var hash = ProbeHash(key);
+        var entry = Find(key, hash, retainRemovedMatch: true);
+        var replacement = entry is { IsLive: false } ? default : update(entry is not null, entry?.Value ?? default);
         // ar_update checks the representation after eql? and its update
         // callback, even when the update will stop at an existing key.
         if (checkRepresentation && wasSt != hasStAssociationLookup)
@@ -425,14 +446,17 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
     // callback, but never resurrect an entry removed by that callback.
     internal void MergeEntry(RubyValue key, RubyValue value,
         Func<RubyValue, RubyValue, RubyValue, RubyValue>? conflict,
-        Func<Exception>? insertionError, Func<Exception>? writeError = null)
+        Func<Exception>? insertionError, Func<Exception>? writeError = null,
+        Func<Exception>? frozenWriteError = null)
     {
-        var hash = KeyHash(key);
-        var entry = Find(key, hash);
+        var hash = ProbeHash(key);
+        var entry = Find(key, hash, retainRemovedMatch: true);
         if (entry is null)
         {
             if (checkedIterationDepth != 0)
                 throw (writeError ?? checkedInsertionError)!();
+            if (IsFrozen && frozenWriteError is not null)
+                throw frozenWriteError();
             // Native AR-to-ST conversion rehashes its existing keys before
             // inserting the ninth. This observes live subclass key bytes and
             // coderanges without invoking Ruby String#hash overrides.
@@ -443,7 +467,9 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                 // retries ST lookup with the original incoming object, before
                 // any insertion snapshot, and may yield a conflict at Count 8.
                 hash = KeyHash(key);
-                entry = Find(key, hash);
+                entry = Find(key, hash, retainRemovedMatch: true);
+                if (entry is null && IsFrozen && frozenWriteError is not null)
+                    throw frozenWriteError();
             }
         }
         if (entry is null)
@@ -460,19 +486,21 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
             // Removal/clear do not turn a retained ST table back into AR.
             hasStAssociationLookup |= count > 8;
         }
+        else if (!entry.IsLive)
+            return;
         else if (conflict is null)
-            entry.Value = value;
+            WriteValue(entry, entry.Value, value);
         else
         {
+            var oldValue = entry.Value;
             var previousError = checkedInsertionError;
             checkedIterationDepth++;
             checkedInsertionError = insertionError;
             traversalDepth++;
+            RubyValue replacement;
             try
             {
-                var replacement = conflict(entry.Key, entry.Value, value);
-                if (entry.IsLive)
-                    entry.Value = replacement;
+                replacement = conflict(entry.Key, oldValue, value);
             }
             finally
             {
@@ -480,6 +508,18 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                 checkedIterationDepth--;
                 checkedInsertionError = previousError;
             }
+            if (entry.IsLive)
+                WriteValue(entry, oldValue, replacement);
+        }
+
+        void WriteValue(Entry slot, RubyValue oldValue, RubyValue replacement)
+        {
+            // tbl_update_modify compares with the value captured before the
+            // conflict callback, which may have updated the live slot itself.
+            if (IsFrozen && frozenWriteError is not null &&
+                !RubyInterpreter.NativeValueIdentity(oldValue, replacement))
+                throw frozenWriteError();
+            slot.Value = replacement;
         }
     }
 
@@ -512,17 +552,30 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
             return null;
         if (key.Reference is RubyString text)
             return text.HashKey();
-        if (key.Reference is not RubyRational)
-            return null;
-        var hash = keyMethods.RationalHash(key);
+        if (key.IsInteger)
+            return CaptureSmallHash(RubyInteger.ValueHash(key));
+        if (key.Reference is RubyFloat number)
+            return CaptureSmallHash(number.ValueHash());
+        if (key.Reference is RubySymbol symbol)
+            return CaptureSmallHash(RuntimeHelpers.GetHashCode(symbol));
+        var hash = keyMethods.OtherHash(key);
         // The callback can switch this same table to identity comparison.
         return ComparesByIdentity ? null : hash;
+    }
+
+    private ulong? ProbeHash(RubyValue key)
+    {
+        var wasSt = hasStAssociationLookup;
+        var hash = KeyHash(key);
+        // AR lookup, update and deletion restart in ST if the key's hash hook
+        // promoted the table. An identity transition bypasses the second hook.
+        return !wasSt && hasStAssociationLookup && !ComparesByIdentity ? KeyHash(key) : hash;
     }
 
     internal bool TryDelete(RubyValue key, out RubyValue value)
     {
         // ar_delete hashes even a fresh-empty receiver, unlike ar_lookup.
-        var entry = Find(key, KeyHash(key));
+        var entry = Find(key, ProbeHash(key));
         value = default;
         if (entry is null)
             return false;
@@ -657,10 +710,11 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
         return false;
     }
 
-    private Entry? Find(RubyValue key, ulong? hash)
+    private Entry? Find(RubyValue key, ulong? hash, bool retainRemovedMatch = false)
     {
-        // Stable slots and Entry lifetimes survive reentrant deletion. A deleted
-        // candidate cannot match or be resurrected even if eql? returned true.
+        // Stable slots and Entry lifetimes survive reentrant deletion.
+        // A write to a matched callback slot that died in eql? can finish
+        // without touching the dead slot or inserting over a nested write.
         traversalDepth++;
         try
         {
@@ -675,10 +729,12 @@ internal sealed class RubyHash(RubyClass type, RubyHash.KeyMethods keyMethods, b
                     : (key.Reference, entry.Key.Reference) switch
                     {
                         (RubyString, RubyString) => keyMethods.StringEqual(key, entry.Key),
-                        (RubyRational, RubyRational) => keyMethods.RationalEqual(key, entry.Key),
+                        (RubySymbol, RubySymbol) => key.HasSameIdentity(entry.Key),
+                        _ when hash.HasValue => keyMethods.Eql(key, entry.Key),
                         _ => KeysEqual(key, entry.Key)
                     };
-                if (equal && entry.IsLive)
+                if (equal && (entry.IsLive || retainRemovedMatch && hash.HasValue &&
+                    key.Reference is not (RubyString or RubyRational)))
                     return entry;
             }
             return null;

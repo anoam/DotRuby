@@ -138,28 +138,28 @@ public sealed partial class RubyInterpreter
         return array.Subsequence(arrayClass, offset, length);
     }
 
-    private RubyValue ArrayAppend(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayAppend(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
+            throw ArrayMutationArityError(arguments.Length, "1", block);
 
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).Append(arguments[0]);
         return receiver;
     }
 
-    private RubyValue ArrayPop(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
-        ArrayRemoveEndpoint(receiver, arguments, last: true);
+    private RubyValue ArrayPop(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block) =>
+        ArrayRemoveEndpoint(receiver, arguments, block, last: true);
 
-    private RubyValue ArrayShift(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
-        ArrayRemoveEndpoint(receiver, arguments, last: false);
+    private RubyValue ArrayShift(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block) =>
+        ArrayRemoveEndpoint(receiver, arguments, block, last: false);
 
-    private RubyValue ArrayRemoveEndpoint(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool last)
+    private RubyValue ArrayRemoveEndpoint(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block, bool last)
     {
         // array.c checks frozen before the optional-argument arity check.
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         if (arguments.Length > 1)
-            throw ArgumentError(arguments.Length, "0..1");
+            throw ArrayMutationArityError(arguments.Length, "0..1", block);
 
         var array = (RubyArray)receiver.Reference!;
         if (arguments.IsEmpty)
@@ -181,14 +181,14 @@ public sealed partial class RubyInterpreter
         // pop rechecks even for zero; shift's native behead returns early for
         // zero. Conversions may have frozen or emptied the live receiver.
         if (last || length > 0)
-            CheckArrayMutable(receiver);
+            CheckArrayMutable(receiver, block);
         array.RemoveEndpoint(length, last, nil);
         return removed;
     }
 
-    private RubyValue ArrayPush(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayPush(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).AppendMany(arguments);
         return receiver;
     }
@@ -210,12 +210,12 @@ public sealed partial class RubyInterpreter
         throw ClassTypeError(-1, $"no implicit conversion of {name} into Array");
     }
 
-    private RubyValue ArrayConcat(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayConcat(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         var array = (RubyArray)receiver.Reference!;
         if (arguments.Length == 1)
-            AppendConvertedArray(receiver, array, CoerceArray(arguments[0]));
+            AppendConvertedArray(receiver, array, CoerceArray(arguments[0]), block);
         else if (arguments.Length > 1)
         {
             // array.c stages each converted source immediately in a hidden
@@ -223,17 +223,17 @@ public sealed partial class RubyInterpreter
             var staged = new RubyArray(arrayClass, []);
             foreach (var argument in arguments)
                 staged.AppendMany(CoerceArray(argument).Elements);
-            AppendConvertedArray(receiver, array, staged);
+            AppendConvertedArray(receiver, array, staged, block);
         }
         return receiver;
     }
 
-    private void AppendConvertedArray(RubyValue receiver, RubyArray array, RubyArray source)
+    private void AppendConvertedArray(RubyValue receiver, RubyArray array, RubyArray source, RubyBlock? block = null)
     {
         // Native ary_append avoids rb_ary_splice entirely for an empty source.
         if (source.Count == 0)
             return;
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         array.AppendMany(source.Elements);
     }
 
@@ -251,9 +251,9 @@ public sealed partial class RubyInterpreter
         return new RubyArray(arrayClass, elements).WithNativeCapacity(elements.Length);
     }
 
-    private RubyValue ArrayUnshift(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayUnshift(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).PrependMany(arguments);
         return receiver;
     }
@@ -267,12 +267,12 @@ public sealed partial class RubyInterpreter
         return new RubyArray(arrayClass, elements).WithNativeCapacity(elements.Length);
     }
 
-    private RubyValue ArrayReverseBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayReverseBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         // Fixed-arity native dispatch rejects arguments before rb_ary_modify.
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
-        CheckArrayMutable(receiver);
+            throw ArrayMutationArityError(arguments.Length, "0", block);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).Reverse();
         return receiver;
     }
@@ -293,20 +293,20 @@ public sealed partial class RubyInterpreter
         return rubyFalse;
     }
 
-    private RubyValue ArrayClear(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayClear(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
-        CheckArrayMutable(receiver);
+            throw ArrayMutationArityError(arguments.Length, "0", block);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).Clear();
         return receiver;
     }
 
-    private RubyValue ArrayReplace(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayReplace(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
-        CheckArrayMutable(receiver);
+            throw ArrayMutationArityError(arguments.Length, "1", block);
+        CheckArrayMutable(receiver, block);
         var source = CoerceArray(arguments[0]);
         var array = (RubyArray)receiver.Reference!;
         if (!ReferenceEquals(array, source))
@@ -316,27 +316,19 @@ public sealed partial class RubyInterpreter
         return receiver;
     }
 
-    private void CheckArrayMutable(RubyValue receiver)
+    private void CheckArrayMutable(RubyValue receiver, RubyBlock? block = null)
     {
-        if (!((RubyArray)receiver.Reference!).IsFrozen)
-            return;
-        var className = receiver.Reference.LookupClass.Name;
-        RubyString description;
-        if (!inspectingFrozenArrays.Add(receiver.Reference))
-            description = stringClass.CreateAsciiString([], " ...");
-        else
-        {
-            try { description = InspectValue(receiver); }
-            finally { inspectingFrozenArrays.Remove(receiver.Reference); }
-        }
-        throw new RubyRaisedException(new RubyException(frozenErrorClass,
-            InspectDiagnostic($"can't modify frozen {className}: ", description)), -1);
+        if (((RubyArray)receiver.Reference!).IsFrozen)
+            throw FrozenObjectError(receiver, block, -1, inspectingFrozenArrays);
     }
 
-    private RubyValue ArrayDeleteAt(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyRaisedException ArrayMutationArityError(int count, string expected, RubyBlock? block) =>
+        CreateBinaryMessageError(argumentErrorClass, $"wrong number of arguments (given {count}, expected {expected})", block);
+
+    private RubyValue ArrayDeleteAt(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
+            throw ArrayMutationArityError(arguments.Length, "1", block);
 
         var index = StringByteIndex(arguments[0]);
         var array = (RubyArray)receiver.Reference!;
@@ -346,7 +338,7 @@ public sealed partial class RubyInterpreter
             index += array.Count;
         if (index < 0 || index >= array.Count)
             return nil;
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         var result = array[(int)index];
         array.RemoveAt((int)index);
         return result;
@@ -355,7 +347,7 @@ public sealed partial class RubyInterpreter
     private RubyValue ArrayDelete(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
+            throw ArrayMutationArityError(arguments.Length, "1", block);
 
         var array = (RubyArray)receiver.Reference!;
         var deleted = arguments[0];
@@ -372,7 +364,7 @@ public sealed partial class RubyInterpreter
             }
             if (index != kept)
             {
-                CheckArrayMutable(receiver);
+                CheckArrayMutable(receiver, block);
                 // A callback may shrink below the destination; rb_ary_store
                 // extends it again, using the saved pre-callback element.
                 array.Store(kept, element, nil);
@@ -382,7 +374,7 @@ public sealed partial class RubyInterpreter
         if (array.Count == kept)
             return block is null ? nil : block(arguments);
 
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         // Native ary_resize_smaller never grows if callbacks shrank Count.
         if (array.Count > kept)
             array.RemoveRange(kept, array.Count - kept);
@@ -399,7 +391,7 @@ public sealed partial class RubyInterpreter
             // As with other optional conversions, general respond_to? hooks
             // are outside the current defined-method protocol.
             var conversion = GetLookupClass(arguments[0]).FindMethod("to_ary");
-            return conversion is { IsPrivate: false }
+            return conversion is { IsPublic: true }
                 ? ReverseNativeEqual(arguments[0], receiver) : rubyFalse;
         }
 

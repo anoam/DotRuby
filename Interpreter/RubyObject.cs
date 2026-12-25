@@ -2,45 +2,64 @@ namespace DotRuby.Interpreter;
 
 public class RubyObject
 {
-    private Dictionary<string, RubyValue>? instanceVariables;
+    private OrderedDictionary<InstanceVariableKey, RubyValue>? instanceVariables;
     private RubyClass? singletonClass;
 
-    internal RubyObject(RubyClass? rubyClass)
+    internal RubyObject(RubyClass? rubyClass, RubyClass? lookupClass = null)
     {
         // During bootstrap, Class is the only object whose class is itself.
         Class = rubyClass ?? (RubyClass)this;
+        singletonClass = lookupClass;
     }
 
     public RubyClass Class { get; }
-    // Method lookup may start in an object's eigenclass, while Ruby-visible
-    // identity (Object#class and diagnostics) remains its nominal Class.
+    // Arithmetic can inherit a raw eigenclass from its receiver. Only an
+    // eigenclass attached to this object counts as its own singleton class.
     internal RubyClass LookupClass => singletonClass ?? Class;
-    internal RubyClass? SingletonClass => singletonClass;
+    internal RubyClass? SingletonClass => singletonClass?.AttachedObject == this ? singletonClass : null;
+    internal bool IsExplicitlyFrozen { get; set; }
     internal bool HasInstanceVariables => instanceVariables is not null;
 
-    internal RubyClass GetOrCreateSingletonClass(Func<RubyClass> create) => singletonClass ??= create();
+    internal RubyClass GetOrCreateSingletonClass(Func<RubyClass> create) => SingletonClass ?? (singletonClass = create());
 
-    internal string[] SnapshotInstanceVariableNames() => instanceVariables?.Keys.ToArray() ?? [];
+    internal InstanceVariableKey[] SnapshotInstanceVariableNames() => instanceVariables?.Keys.ToArray() ?? [];
 
-    internal RubyValue ReadInstanceVariable(string name) => instanceVariables?.GetValueOrDefault(name) ?? default;
+    internal RubyValue ReadInstanceVariable(string name) => ReadInstanceVariableSlot(new(name));
 
     internal void WriteInstanceVariable(string name, RubyValue value) =>
-        (instanceVariables ??= new(StringComparer.Ordinal))[name] = value;
+        WriteInstanceVariableSlot(new(name), value);
+
+    internal RubyValue ReadInstanceVariableSlot(InstanceVariableKey name) =>
+        instanceVariables is not null && instanceVariables.TryGetValue(name, out var value) ? value : default;
+
+    internal void WriteInstanceVariableSlot(InstanceVariableKey name, RubyValue value) =>
+        (instanceVariables ??= new())[name] = value;
+
+    internal RubyValue RemoveInstanceVariableSlot(InstanceVariableKey name)
+    {
+        if (instanceVariables is null || !instanceVariables.Remove(name, out var value))
+            return default;
+        if (instanceVariables.Count == 0)
+            instanceVariables = null;
+        return value;
+    }
 
     internal void CopyInstanceVariablesTo(RubyObject destination)
     {
         if (instanceVariables is not null)
-            destination.instanceVariables = new(instanceVariables, StringComparer.Ordinal);
+            destination.instanceVariables = new(instanceVariables);
     }
 }
 
 public class RubyModule : RubyObject
 {
     private enum MethodEntryKind { Missing, Method, VisibilityOverride, Undefined }
-    private readonly record struct MethodEntry(MethodEntryKind Kind, RubyMethod? Method = null, bool Visibility = false)
+    private readonly record struct MethodEntry(MethodEntryKind Kind, RubyMethod? Method = null,
+        RubyMethodVisibility Visibility = RubyMethodVisibility.Public)
     {
         public static MethodEntry Definition(RubyMethod method) => new(MethodEntryKind.Method, method);
-        public static MethodEntry VisibilityMask(bool isPrivate) => new(MethodEntryKind.VisibilityOverride, Visibility: isPrivate);
+        public static MethodEntry VisibilityMask(RubyMethodVisibility visibility) =>
+            new(MethodEntryKind.VisibilityOverride, Visibility: visibility);
         public static MethodEntry Undefined { get; } = new(MethodEntryKind.Undefined);
     }
 
@@ -87,28 +106,30 @@ public class RubyModule : RubyObject
         methods[name] = MethodEntry.Undefined;
     }
 
-    internal bool SetOwnMethodVisibility(string name, bool isPrivate)
+    internal bool SetOwnMethodVisibility(string name, RubyMethodVisibility visibility)
     {
         CheckSingletonMutable(methodTable: false);
         if (!methods.TryGetValue(name, out var entry) || entry.Kind != MethodEntryKind.Method)
             return false;
-        if (entry.Method!.IsPrivate != isPrivate)
-            methods[name] = MethodEntry.Definition(entry.Method.WithVisibility(isPrivate));
+        if (entry.Method!.Visibility != visibility)
+            methods[name] = MethodEntry.Definition(entry.Method.WithVisibility(visibility));
         return true;
     }
 
-    internal bool SetMethodVisibility(string name, bool isPrivate)
+    internal bool SetMethodVisibility(string name, RubyMethodVisibility visibility)
     {
-        if (SetOwnMethodVisibility(name, isPrivate))
+        if (SetOwnMethodVisibility(name, visibility))
             return true;
         if (FindMethod(name) is null)
             return false;
-        methods[name] = MethodEntry.VisibilityMask(isPrivate);
+        SetInheritedMethodVisibility(name, visibility);
         return true;
     }
 
-    internal void SetInheritedMethodVisibility(string name, bool isPrivate) =>
-        methods[name] = MethodEntry.VisibilityMask(isPrivate);
+    internal void SetInheritedMethodVisibility(string name, RubyMethodVisibility visibility) =>
+        methods[name] = MethodEntry.VisibilityMask(visibility);
+
+    internal ResolvedMethod? FindMethodAtOrigin(string name) => FindMethodFrom(name, origin);
 
     internal RubyMethod? FindOwnMethod(string name) => methods.TryGetValue(name, out var entry) &&
         entry.Kind == MethodEntryKind.Method ? entry.Method : null;
@@ -224,7 +245,7 @@ public class RubyModule : RubyObject
 
     private ResolvedMethod? FindMethodCore(string name, AncestorEntry? after, bool includeStart)
     {
-        bool? effectiveVisibility = null;
+        (RubyMethodVisibility Visibility, AncestorEntry Owner)? visibilityOverride = null;
         for (RubyModule? current = this; current is not null; current = (current as RubyClass)?.Superclass)
         {
             foreach (var entry in current.ancestors)
@@ -242,13 +263,16 @@ public class RubyModule : RubyObject
                 {
                     case MethodEntryKind.Undefined:
                         return null;
-                    case MethodEntryKind.VisibilityOverride when effectiveVisibility is null:
-                        effectiveVisibility = methodEntry.Visibility;
+                    case MethodEntryKind.VisibilityOverride when visibilityOverride is null:
+                        visibilityOverride = (methodEntry.Visibility, entry);
                         break;
                     case MethodEntryKind.Method:
-                        if (methodEntry.Method!.ReceiverClasses is { } required && !InheritsAny(required))
+                        var method = methodEntry.Method!;
+                        if (method.ExcludedReceiverClasses is { } excluded && InheritsAny(excluded))
                             continue;
-                        return new ResolvedMethod(methodEntry.Method!, entry, effectiveVisibility);
+                        return new ResolvedMethod(method, entry,
+                            visibilityOverride?.Visibility ?? method.Visibility,
+                            visibilityOverride?.Owner ?? entry);
                 }
             }
         }
@@ -275,7 +299,8 @@ public class RubyClass : RubyModule
 
     public RubyClass? Superclass { get; private set; }
     internal bool SupportsOrdinaryAllocation { get; set; }
-    internal bool IsSingletonClass { get; init; }
+    internal RubyObject? AttachedObject { get; init; }
+    internal bool IsSingletonClass => AttachedObject is not null;
 
     internal static (RubyClassClass Class, RubyModuleClass Module, RubyClass Object) CreateClassHierarchy()
     {
@@ -308,9 +333,13 @@ internal sealed class AncestorEntry
         Module == other.Module && IsPrependHead == other.IsPrependHead;
 }
 
-internal readonly record struct ResolvedMethod(RubyMethod Method, AncestorEntry Entry, bool? VisibilityOverride = null)
+internal enum RubyMethodVisibility { Public, Private, Protected }
+
+internal readonly record struct ResolvedMethod(RubyMethod Method, AncestorEntry Entry,
+    RubyMethodVisibility Visibility, AncestorEntry VisibilityOwner)
 {
-    public bool IsPrivate => VisibilityOverride ?? Method.IsPrivate;
+    public bool IsPrivate => Visibility == RubyMethodVisibility.Private;
+    public bool IsPublic => Visibility == RubyMethodVisibility.Public;
     public RubyValue Invoke(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block = null,
         SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null) =>
         Method.Invoke(receiver, arguments, block, Entry, sourceContext, definitionPolicy);
@@ -577,6 +606,30 @@ internal sealed class RubyString : RubyObject
         ReplaceBytes(source.Bytes.ToArray(), source.Encoding);
         codeRange = range;
     }
+
+    internal void InitializeBuffer(RubyString? source, int capacity)
+    {
+        var content = source is null ? ReadOnlySpan<byte>.Empty : source.Bytes;
+        var bytes = new byte[capacity];
+        content.CopyTo(bytes);
+        backing = new Backing(bytes, content.Length, canMutate: true);
+        text = null;
+        cachedUtf8Length = 0;
+        if (source is not null)
+        {
+            Encoding = source.Encoding;
+            codeRange = source.codeRange;
+        }
+    }
+
+    internal void SetConstructionEncoding(RubyEncoding encoding)
+    {
+        ChangeEncoding(encoding);
+        // Construction clears the coderange even when associating the same tag.
+        codeRange = CodeRange.Unknown;
+        cachedUtf8Length = 0;
+    }
+
     internal void ClearSliceCodeRange()
     {
         // Native str_modify_keep_cr clears only BROKEN. A later character
@@ -789,6 +842,7 @@ internal sealed class RubySymbol(RubyClass rubyClass, string name) : RubyObject(
     // Native send can intern a non-UTF8 operator name received by method_missing.
     // Keep an immutable byte-name snapshot independently of CLR method keys.
     internal RubyString? EncodedName { get; init; }
+    internal RubyString? BackingName { get; set; }
 }
 
 internal delegate RubyValue RubyMethodBody(RubyValue receiver, ReadOnlySpan<RubyValue> arguments);
@@ -818,8 +872,13 @@ internal sealed class RubyMethod
     }
 
     public RubyMethod(bool isPrivate, RubyMethodWithOwner implementation)
+        : this(isPrivate ? RubyMethodVisibility.Private : RubyMethodVisibility.Public, implementation)
     {
-        IsPrivate = isPrivate;
+    }
+
+    public RubyMethod(RubyMethodVisibility visibility, RubyMethodWithOwner implementation)
+    {
+        Visibility = visibility;
         this.implementation = implementation;
     }
 
@@ -835,7 +894,8 @@ internal sealed class RubyMethod
         return arguments;
     }
 
-    public bool IsPrivate { get; }
+    public RubyMethodVisibility Visibility { get; }
+    public bool IsPrivate => Visibility == RubyMethodVisibility.Private;
     // Native method identity survives visibility-only copies, as CRuby's
     // basic-definition test does. This does not compare resolved owners.
     internal bool HasSameImplementation(RubyMethod other) => implementation == other.implementation;
@@ -846,12 +906,16 @@ internal sealed class RubyMethod
     // Ruby-defined primitives bind arguments in the caller's frame.
     internal Func<int, int, RubyBlock?, RubyRaisedException>? FixedArityError { get; init; }
 
-    // A partial Kernel implementation can retain its actual lookup position
-    // without advertising support outside the implemented receiver classes.
-    internal RubyClass[]? ReceiverClasses { get; init; }
+    // Optimized send operates in the caller's frame until it dispatches the target.
+    internal bool UsesCallerFrame { get; init; }
 
-    internal RubyMethod WithVisibility(bool isPrivate) => new(isPrivate, implementation)
-        { FixedKeywords = FixedKeywords, Arity = Arity, FixedArityError = FixedArityError, ReceiverClasses = ReceiverClasses };
+    // Keep a partial Kernel implementation in its normal lookup position while
+    // excluding receiver classes whose native state needs separate handling.
+    internal RubyClass[]? ExcludedReceiverClasses { get; init; }
+
+    internal RubyMethod WithVisibility(RubyMethodVisibility visibility) => new(visibility, implementation)
+        { FixedKeywords = FixedKeywords, Arity = Arity, FixedArityError = FixedArityError,
+            ExcludedReceiverClasses = ExcludedReceiverClasses, UsesCallerFrame = UsesCallerFrame };
 
     public RubyValue Invoke(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext = null, RubyMethodDefinitionPolicy? definitionPolicy = null)
@@ -863,7 +927,7 @@ internal sealed class RubyMethod
             if (arguments.Length != expected)
                 throw arityError(arguments.Length, expected, frames.Current);
         }
-        if (ReferenceEquals(frames.Current, block))
+        if (UsesCallerFrame || ReferenceEquals(frames.Current, block))
             return implementation(receiver, arguments, block, owner, sourceContext, definitionPolicy);
         return InvokeWithBlock(frames, receiver, arguments, block, owner, sourceContext, definitionPolicy);
     }
@@ -920,7 +984,7 @@ internal sealed class RubyArray(RubyClass rubyClass, RubyValue[] elements) : Rub
     }
 
     public int Count { get; private set; } = elements.Length;
-    internal bool IsFrozen { get; private init; }
+    internal bool IsFrozen { get; set; }
     public ReadOnlySpan<RubyValue> Elements => buffer.AsSpan(bufferOffset, Count);
     public RubyValue this[int index] => Elements[index];
 

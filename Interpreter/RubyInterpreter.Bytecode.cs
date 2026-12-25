@@ -14,13 +14,19 @@ public sealed partial class RubyInterpreter
     private RubyValue ExecuteBytecode(BytecodeProgram program, ExecutionFrame frame, RubyValue[] stack,
         out bool lambdaReturn)
     {
-        var frames = classClass.FrameBlocks;
-        var block = frame.Invocation?.Block;
-        if (ReferenceEquals(frames.Current, block))
-            return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
+        var previous = currentRubyFrame;
+        currentRubyFrame = frame;
+        try
+        {
+            var frames = classClass.FrameBlocks;
+            var block = frame.Invocation?.Block;
+            if (ReferenceEquals(frames.Current, block))
+                return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
 
-        using var scope = frames.Enter(block);
-        return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
+            using var scope = frames.Enter(block);
+            return ExecuteBytecodeLoop(program, frame, stack, out lambdaReturn);
+        }
+        finally { currentRubyFrame = previous; }
     }
 
     private RubyValue ExecuteBytecodeLoop(BytecodeProgram program, ExecutionFrame frame, RubyValue[] stack,
@@ -97,7 +103,9 @@ public sealed partial class RubyInterpreter
                     break;
                 }
                 case Opcode.MethodReturn:
-                    throw new ReturnExit(frame.MethodFrame, stack[top - 1]);
+                    throw program.SourceContext.IsEval
+                        ? EvalReturn(frame, stack[top - 1])
+                        : new ReturnExit(frame.MethodFrame, stack[top - 1]);
                 case Opcode.ProtectedLambdaReturn:
                     lambdaReturn = true;
                     return stack[top - 1];
@@ -132,12 +140,10 @@ public sealed partial class RubyInterpreter
                 case Opcode.Float:
                     stack[top++] = new RubyFloat(floatClass, program.Floats[instruction.Operand]);
                     break;
-                case Opcode.Rational:
+                case Opcode.FrozenNumeric:
                 {
-                    var site = program.Rationals[instruction.Operand];
-                    stack[top++] = site.Value ??= CreateRational(
-                        RubyValue.FromInteger(site.Literal.Numerator, integerClass),
-                        RubyValue.FromInteger(site.Literal.Denominator, integerClass), block: null);
+                    var site = program.FrozenNumbers[instruction.Operand];
+                    stack[top++] = site.Value ??= MaterializeFrozenNumeric(site.Literal);
                     break;
                 }
                 case Opcode.String:
@@ -327,9 +333,9 @@ public sealed partial class RubyInterpreter
                     var receiverIndex = top - site.ArgumentCount - 1;
                     var arguments = stack.AsSpan(receiverIndex + 1, site.ArgumentCount);
                     ReadOnlySpan<RubyValue> values = site.Expanded ? ((RubyArray)arguments[0].Reference!).Elements : arguments;
-                    var context = new RubyCallContext(frame.Self, site.Offset, site.AllowsPrivate, site.VariableCall,
+                    var context = new RubyCallContext(frame.Self, site.DiagnosticOffset, site.AllowsPrivate, site.VariableCall,
                         frame.SourceContext, frame.DefinitionPolicy);
-                    var name = RequireUtf8(site.Name, site.Offset);
+                    var name = RequireUtf8(site.Name, site.DiagnosticOffset);
                     var receiver = stack[receiverIndex];
                     // Assignment syntax evaluates to the RHS even when a setter returns another value.
                     var assignedValue = site.AttributeWrite ? values[^1] : default;
@@ -337,10 +343,12 @@ public sealed partial class RubyInterpreter
                     pendingRestAllocation = site.Expanded &&
                         ((RubyArray)arguments[0].Reference!).NativeArgumentSplatCount is { } splatCount &&
                         GetLookupClass(receiver).FindMethod(name) is { } target ? (target.Method, splatCount) : null;
+                    var previousCall = frame.CurrentCallOffset;
+                    frame.CurrentCallOffset = site.Offset;
                     RubyValue result;
                     try
                     {
-                        if (site.LiteralStringFreeze && stringClass.FindMethod(name) is { IsPrivate: false } freeze &&
+                        if (site.LiteralStringFreeze && stringClass.FindMethod(name) is { IsPublic: true } freeze &&
                             freeze.Method.HasSameImplementation(nativeStringFreeze))
                             result = stringClass.SnapshotHashKey((RubyString)receiver.Reference!);
                         else if (site.LiteralArrayExtremum)
@@ -350,7 +358,11 @@ public sealed partial class RubyInterpreter
                                 ? InvokeBytecodeBlockMessage(receiver, name, values, in context, block, frame)
                                 : receiver.SendMessage(this, name, values, in context, keywordNames: site.KeywordNames, keywordStorage: arguments);
                     }
-                    finally { pendingRestAllocation = previousRestAllocation; }
+                    finally
+                    {
+                        frame.CurrentCallOffset = previousCall;
+                        pendingRestAllocation = previousRestAllocation;
+                    }
                     arguments.Clear();
                     stack[receiverIndex] = site.AttributeWrite ? assignedValue : result;
                     top = receiverIndex + 1;
@@ -363,8 +375,15 @@ public sealed partial class RubyInterpreter
                     var count = forward ? 0 : expanded ? 1 : (int)instruction.Integer;
                     top -= count;
                     var arguments = stack.AsSpan(top, count);
-                    var result = InvokeSuper(frame, expanded ? ((RubyArray)arguments[0].Reference!).Elements : arguments,
-                        forward, instruction.Operand, expanded ? ((RubyArray)arguments[0].Reference!).NativeArgumentSplatCount : null);
+                    var previousCall = frame.CurrentCallOffset;
+                    frame.CurrentCallOffset = instruction.Operand;
+                    RubyValue result;
+                    try
+                    {
+                        result = InvokeSuper(frame, expanded ? ((RubyArray)arguments[0].Reference!).Elements : arguments,
+                            forward, instruction.Operand, expanded ? ((RubyArray)arguments[0].Reference!).NativeArgumentSplatCount : null);
+                    }
+                    finally { frame.CurrentCallOffset = previousCall; }
                     arguments.Clear();
                     stack[top++] = result;
                     break;
@@ -434,10 +453,7 @@ public sealed partial class RubyInterpreter
                         var interpolation = site.Parts is [null]
                             ? (RubyString)values[0].Reference!
                             : ConcatenateByteInterpolation(site.Parts, values, site.SourceEncoding);
-                        if (site.Symbol && !interpolation.ValidEncoding)
-                            throw new RubyRaisedException(new RubyException(encodingErrorClass,
-                                $"invalid symbol in encoding {interpolation.Encoding.Name} :{RubyStringFormatter.Quote(interpolation)}"), -1);
-                        result = site.Symbol ? InternDynamicSymbol(interpolation.Value) : interpolation;
+                        result = site.Symbol ? InternDynamicSymbol(interpolation) : interpolation;
                     }
                     values.Clear();
                     stack[top++] = result;
@@ -459,10 +475,10 @@ public sealed partial class RubyInterpreter
                         .SetConstant(program.Strings[instruction.Operand], stack[top - 1]);
                     break;
                 case Opcode.ReadInstanceVariable:
-                    stack[top++] = ReadInstanceVariable(frame.Self, program.Strings[instruction.Operand]);
+                    stack[top++] = ReadInstanceVariable(frame.Self, program.InstanceVariableNames[instruction.Operand]);
                     break;
                 case Opcode.WriteInstanceVariable:
-                    WriteInstanceVariable(frame.Self, program.Strings[instruction.Operand], stack[top - 1],
+                    WriteInstanceVariable(frame.Self, program.InstanceVariableNames[instruction.Operand], stack[top - 1],
                         (int)instruction.Integer);
                     break;
                 case Opcode.DefineMethod:
@@ -482,17 +498,17 @@ public sealed partial class RubyInterpreter
                     stack[top - 1] = ExecuteBytecode(site.Body,
                         new ExecutionFrame(opened, site.Body.LocalCount, constantScope: nesting,
                             sourceContext: site.Body.SourceContext,
-                            definitionPolicy: instruction.Code == Opcode.OpenModule ? new RubyMethodDefinitionPolicy(opened) : null));
+                            definitionPolicy: new RubyMethodDefinitionPolicy(opened)));
                     break;
                 }
                 case Opcode.OpenSingletonClass:
                 {
                     var site = program.SingletonClasses[instruction.Operand];
-                    var singleton = GetSingletonClass(stack[top - 1], site.Offset);
+                    var singleton = OpenSingletonClass(stack[top - 1], site.Offset);
                     var nesting = new ConstantScope(singleton, frame.ConstantScope);
                     stack[top - 1] = ExecuteBytecode(site.Body,
                         new ExecutionFrame(singleton, site.Body.LocalCount, constantScope: nesting,
-                            sourceContext: site.Body.SourceContext));
+                            sourceContext: site.Body.SourceContext, definitionPolicy: new RubyMethodDefinitionPolicy(singleton)));
                     break;
                 }
                 case Opcode.BlockBreak:
@@ -736,9 +752,30 @@ public sealed partial class RubyInterpreter
         _ => throw new InvalidOperationException("Unknown Ruby encoding.")
     };
 
+    private RubyObject MaterializeFrozenNumeric(Expression literal) => literal switch
+    {
+        RationalLiteral rational => MaterializeRational(rational),
+        ImaginaryLiteral imaginary => new RubyComplex(complexClass, RubyValue.FromInteger(0, integerClass),
+            MaterializeImaginaryComponent(imaginary.Numeric)),
+        _ => throw new InvalidOperationException("Invalid frozen numeric literal.")
+    };
+
+    private RubyValue MaterializeImaginaryComponent(Expression numeric) => numeric switch
+    {
+        SmallIntegerLiteral small => RubyValue.FromInteger(small.Value, integerClass),
+        IntegerLiteral integer => new RubyInteger(integerClass, integer.Value),
+        FloatLiteral floating => new RubyFloat(floatClass, floating.Value),
+        RationalLiteral rational => MaterializeRational(rational),
+        _ => throw new InvalidOperationException("Invalid imaginary literal component.")
+    };
+
+    private RubyRational MaterializeRational(RationalLiteral literal) =>
+        CreateRational(RubyValue.FromInteger(literal.Numerator, integerClass),
+            RubyValue.FromInteger(literal.Denominator, integerClass), block: null);
+
     private enum Opcode
     {
-        SmallInteger, Integer, Float, Rational, String, ByteString, Lambda, Intrinsic, ReadLocal, WriteLocal, WriteMultipleLocals, Pop, Jump,
+        SmallInteger, Integer, Float, FrozenNumeric, String, ByteString, Lambda, Intrinsic, ReadLocal, WriteLocal, WriteMultipleLocals, Pop, Jump,
         JumpIfFalse, JumpIfTrue, JumpIfNil, CheckMethodName, Send, OptPlus, Raise, Return,
         OptLessThan, OptLessThanOrEqual, OptGreaterThan, OptGreaterThanOrEqual, OptEqual,
         Transfer, BlockBreak, Array, ToString, Interpolate, ResolveNamespace, ReadConstant, WriteConstant, OpenClass,
@@ -750,7 +787,7 @@ public sealed partial class RubyInterpreter
     private readonly record struct BytecodeCallSite(int Offset, string? Name, int ArgumentCount,
         bool AllowsPrivate = false, bool VariableCall = false, BytecodeBlock? Block = null, bool Expanded = false,
         string[]? KeywordNames = null, bool AttributeWrite = false, bool LiteralArrayExtremum = false,
-        bool LiteralStringFreeze = false);
+        bool LiteralStringFreeze = false, int DiagnosticOffset = -1);
     private readonly record struct ConstantSite(int Offset, string Name, bool Qualified);
     private readonly record struct ControlTransfer(int Depth, int Target, bool KeepValue);
     private sealed record BytecodeClass(ConstantSite Target, BytecodeProgram Body, bool HasSuperclass);
@@ -787,9 +824,9 @@ public sealed partial class RubyInterpreter
     private sealed record ByteStringLiteral(byte[] Bytes, RubyEncodingKind Encoding);
     // A frozen literal belongs to its instruction, even when an optimizer
     // shares an equal plan node across multiple occurrences.
-    private sealed record RationalSite(RationalLiteral Literal)
+    private sealed record FrozenNumericSite(Expression Literal)
     {
-        public RubyRational? Value { get; set; }
+        public RubyObject? Value { get; set; }
     }
     private sealed record Interpolation(object?[] Parts, int DynamicCount, bool Symbol, RubyEncodingKind SourceEncoding);
     private sealed record BytecodeRescue(BytecodeProgram[] Types, LocalSlot? Target, BytecodeProgram Body);
@@ -799,7 +836,7 @@ public sealed partial class RubyInterpreter
     private readonly record struct LoopDestination(int Depth, int Body, int Check, int End);
     private sealed record MultiWriteSite(int Offset, LocalSlot[] Targets);
     private sealed record BytecodeProgram(Instruction[] Instructions, BigInteger[] Integers, double[] Floats,
-        RationalSite[] Rationals, string[] Strings,
+        FrozenNumericSite[] FrozenNumbers, string[] Strings, InstanceVariableKey[] InstanceVariableNames,
         ByteStringLiteral[] StringLiterals,
         BytecodeCallSite[] Calls, Unsupported[] Errors, ControlTransfer[] Transfers, ConstantSite[] Constants,
         BytecodeClass[] Classes, BytecodeMethod[] Methods, Interpolation[] Interpolations, int LocalCount, int StackSize,
@@ -826,8 +863,9 @@ public sealed partial class RubyInterpreter
         private readonly List<Instruction> instructions = [];
         private readonly List<BigInteger> integers = [];
         private readonly List<double> floats = [];
-        private readonly List<RationalSite> rationals = [];
+        private readonly List<FrozenNumericSite> frozenNumbers = [];
         private readonly List<string> strings = [];
+        private readonly List<InstanceVariableKey> instanceVariableNames = [];
         private readonly List<ByteStringLiteral> stringLiterals = [];
         private readonly List<BytecodeCallSite> calls = [];
         private readonly List<Unsupported> errors = [];
@@ -861,7 +899,7 @@ public sealed partial class RubyInterpreter
             CompileExpression(body);
             Emit(new Instruction(Opcode.Return));
             return new BytecodeProgram(instructions.ToArray(), integers.ToArray(), floats.ToArray(),
-                rationals.ToArray(), strings.ToArray(), stringLiterals.ToArray(),
+                frozenNumbers.ToArray(), strings.ToArray(), instanceVariableNames.ToArray(), stringLiterals.ToArray(),
                 calls.ToArray(), errors.ToArray(), transfers.ToArray(), constants.ToArray(), classes.ToArray(),
                 methods.ToArray(), interpolations.ToArray(), localCount, maxDepth, handlers.ToArray(),
                 crossLoops.ToArray(), loops, retryTarget, block ? blockToken : null, definitions.ToArray(), patterns.ToArray(), arrayShapes.ToArray(),
@@ -885,9 +923,9 @@ public sealed partial class RubyInterpreter
                     Emit(new Instruction(Opcode.Float, floats.Count), stackChange: 1);
                     floats.Add(literal.Value);
                     break;
-                case RationalLiteral literal:
-                    Emit(new Instruction(Opcode.Rational, rationals.Count), stackChange: 1);
-                    rationals.Add(new RationalSite(literal));
+                case RationalLiteral or ImaginaryLiteral:
+                    Emit(new Instruction(Opcode.FrozenNumeric, frozenNumbers.Count), stackChange: 1);
+                    frozenNumbers.Add(new FrozenNumericSite(expression));
                     break;
                 case StringLiteral literal:
                     Emit(new Instruction(Opcode.String, strings.Count), stackChange: 1);
@@ -1068,13 +1106,13 @@ public sealed partial class RubyInterpreter
                         CompileMethodParameters(definition.Parameters)));
                     break;
                 case InstanceVariableRead read:
-                    Emit(new Instruction(Opcode.ReadInstanceVariable, strings.Count), stackChange: 1);
-                    strings.Add(read.Name);
+                    Emit(new Instruction(Opcode.ReadInstanceVariable, instanceVariableNames.Count), stackChange: 1);
+                    instanceVariableNames.Add(LexicalInstanceVariableName(read.Name));
                     break;
                 case InstanceVariableWrite write:
                     CompileExpression(write.Value);
-                    Emit(new Instruction(Opcode.WriteInstanceVariable, strings.Count, write.Offset));
-                    strings.Add(write.Name);
+                    Emit(new Instruction(Opcode.WriteInstanceVariable, instanceVariableNames.Count, write.Offset));
+                    instanceVariableNames.Add(LexicalInstanceVariableName(write.Name));
                     break;
                 case ForLoop loop:
                     CompileExpression(loop.Collection);
@@ -1171,7 +1209,7 @@ public sealed partial class RubyInterpreter
                     else if (hasSubject)
                     {
                         Emit(new Instruction(Opcode.CopyCaseSubject), stackChange: 1);
-                        EmitSend(new BytecodeCallSite(choice.Offset, "===", 1));
+                        EmitSend(new BytecodeCallSite(choice.Offset, "===", 1, AllowsPrivate: true));
                     }
 
                     matches.Add(Emit(new Instruction(Opcode.JumpIfTrue), stackChange: -1));
@@ -1361,7 +1399,7 @@ public sealed partial class RubyInterpreter
         }
 
         private static bool NativeStaticArrayElement(Expression value) =>
-            value is SmallIntegerLiteral or IntegerLiteral or FloatLiteral or RationalLiteral or SymbolLiteral ||
+            value is SmallIntegerLiteral or IntegerLiteral or FloatLiteral or RationalLiteral or ImaginaryLiteral or SymbolLiteral ||
             value is Intrinsic { Value: IntrinsicValue.Nil or IntrinsicValue.True or IntrinsicValue.False };
 
         private static int NativeArgumentSplatBoundary(Expression[] elements)
@@ -1587,7 +1625,7 @@ public sealed partial class RubyInterpreter
             var done = call.SafeNavigation ? Emit(new Instruction(Opcode.JumpIfNil)) : -1;
             // Ordinary calls validate the name before evaluating any argument.
             if (call.Name is null)
-                Emit(new Instruction(Opcode.CheckMethodName, call.Offset));
+                Emit(new Instruction(Opcode.CheckMethodName, sourceContext?.CallOrigin(call.Offset) ?? call.Offset));
 
             string[]? keywordNames = null;
             var expanded = false;
@@ -1687,7 +1725,7 @@ public sealed partial class RubyInterpreter
             var opcode = site is { ArgumentCount: 1, Block: null, Expanded: false, KeywordNames: null, AttributeWrite: false }
                 ? GetBinaryOperator(site.Name) : Opcode.Send;
             Emit(new Instruction(opcode, calls.Count), stackChange: -site.ArgumentCount);
-            calls.Add(site);
+            calls.Add(site with { DiagnosticOffset = sourceContext?.CallOrigin(site.Offset) ?? site.Offset });
         }
 
         private void EmitLocal(Opcode code, LocalSlot slot)

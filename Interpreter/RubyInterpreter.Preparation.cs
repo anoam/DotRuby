@@ -19,10 +19,10 @@ public sealed partial class RubyInterpreter
     public PreparedScript PrepareFileJson(string path) => PrepareFile(path, useJson: true);
 
     public PreparedScript PrepareFile(string path, string source) =>
-        Prepare(source, useJson: false, new SourceContext(CanonicalSourcePath(path), false));
+        Prepare(source, useJson: false, FileSourceContext(path, CanonicalSourcePath(path), useJson: false));
 
     public PreparedScript PrepareFileJson(string path, string source) =>
-        Prepare(source, useJson: true, new SourceContext(CanonicalSourcePath(path), true));
+        Prepare(source, useJson: true, FileSourceContext(path, CanonicalSourcePath(path), useJson: true));
 
     public PreparedScript PrepareBytecode(string source, bool useJson = false) =>
         Prepare(source, useJson, new SourceContext(null, useJson));
@@ -32,9 +32,7 @@ public sealed partial class RubyInterpreter
         var sourcePath = CanonicalSourcePath(path);
         try
         {
-            return useJson
-                ? PrepareFileJson(sourcePath, File.ReadAllText(sourcePath))
-                : PrepareFile(sourcePath, File.ReadAllText(sourcePath));
+            return PrepareFileSource(FileSourceContext(path, sourcePath, useJson));
         }
         catch (DirectoryNotFoundException)
         {
@@ -46,10 +44,17 @@ public sealed partial class RubyInterpreter
         }
     }
 
+    private SourceContext FileSourceContext(string display, string canonicalPath, bool useJson) =>
+        new(canonicalPath, useJson) { DisplayFilename = new RubyString(stringClass, utf8Encoding, display) };
+
+    private PreparedScript PrepareFileSource(SourceContext sourceContext) =>
+        Prepare(File.ReadAllText(sourceContext.Path!), sourceContext.UseJson, sourceContext);
+
     private PreparedScript Prepare(string source, bool useJson, SourceContext sourceContext)
     {
         PrismAstNode program;
         RubyEncodingKind sourceEncoding;
+        var sourceBytes = Encoding.UTF8.GetBytes(source);
         try
         {
             if (useJson)
@@ -60,7 +65,7 @@ public sealed partial class RubyInterpreter
             }
             else
             {
-                var reader = new PrismBinaryReader(Parsing.ParseBinaryChecked(source), Encoding.UTF8.GetBytes(source));
+                var reader = new PrismBinaryReader(Parsing.ParseBinaryChecked(source), sourceBytes);
                 program = reader.Read();
                 sourceEncoding = reader.SourceEncoding;
             }
@@ -70,12 +75,29 @@ public sealed partial class RubyInterpreter
             throw new RubyRaisedException(new RubyException(syntaxErrorClass, error.Message), error.ByteOffset);
         }
 
-        foreach (var identifier in program.StaticIdentifiers())
+        var programCode = CompileParsedProgram(program, sourceBytes, sourceEncoding, sourceContext.WithSourceLines(sourceBytes));
+        return new PreparedScript(() => ExecuteReturnBoundary(programCode, new ExecutionFrame(main, programCode.LocalCount,
+                sourceContext: programCode.SourceContext))
+            .ToObject(integerClass));
+    }
+
+    private BytecodeProgram CompileParsedProgram(PrismAstNode program, byte[] sourceBytes,
+        RubyEncodingKind sourceEncoding, SourceContext sourceContext, LocalScope? parent = null)
+    {
+        foreach (var (identifier, encoding) in program.StaticIdentifiers(sourceEncoding))
         {
-            try { staticIdentifiers.Add(StrictUtf8.GetString(Encoding.Latin1.GetBytes(identifier))); }
+            var bytes = Encoding.Latin1.GetBytes(identifier);
+            if (encoding == RubyEncodingKind.Ascii8Bit && !RubyString.IsAscii(bytes))
+            {
+                binarySymbolIds.Add(InstanceVariableKey.FromBytes(bytes, encoding));
+                continue;
+            }
+            try { staticIdentifiers.Add(StrictUtf8.GetString(bytes)); }
             catch (DecoderFallbackException) { } // existing deferred invalid-name error
         }
-        var scope = new Scope(program.Get<string[]>("locals"), parent: null, sourceEncoding, Encoding.UTF8.GetBytes(source));
+        var localScopes = new Dictionary<int, LocalScope>();
+        sourceContext = sourceContext with { Encoding = sourceEncoding, CallOrigins = new Dictionary<int, int>() };
+        var scope = new Scope(program.Get<string[]>("locals"), parent, sourceContext, sourceBytes, localScopes);
         var plan = new ExecutionPlan(Prepare(program.Get<PrismAstNode>("statements"), scope), scope.Count);
         if (optimizer is not null)
         {
@@ -84,16 +106,21 @@ public sealed partial class RubyInterpreter
                 throw new InvalidDataException("Plan optimizer returned an invalid program.");
         }
 
-        var programCode = new BytecodeCompiler(optimizeRootLambdaExits: optimizeRootLambdaExits, sourceContext: sourceContext)
+        return new BytecodeCompiler(optimizeRootLambdaExits: optimizeRootLambdaExits,
+            sourceContext: sourceContext with
+            {
+                LocalScopes = localScopes,
+                EvalLocals = sourceContext.IsEval ? scope.Locals : null
+            })
             .Compile(plan.Body, plan.LocalCount);
-        return new PreparedScript(() => ExecuteReturnBoundary(programCode, new ExecutionFrame(main, programCode.LocalCount,
-                sourceContext: programCode.SourceContext))
-            .ToObject(integerClass));
     }
 
     private static Expression Prepare(PrismAstNode node, Scope scope)
     {
         var type = node.Kind;
+        if (type is "SuperNode" or "ForwardingSuperNode" or "ForNode" or "CaseNode" or
+            "LocalVariableOperatorWriteNode" or "InstanceVariableOperatorWriteNode" or "GlobalVariableOperatorWriteNode")
+            scope.RecordCall(node.Offset);
         if (type == "StatementsNode")
             return new Statements(PrepareChildren(node.Get<PrismAstNode[]>("body"), scope));
 
@@ -113,7 +140,7 @@ public sealed partial class RubyInterpreter
             if (target is not ConstantRead constant)
                 return target;
 
-            var classScope = new Scope(node.Get<string[]>("locals"), parent: null, scope.SourceEncoding, scope.SourceBytes);
+            var classScope = scope.Child(node, capturesParent: false);
             var body = PrepareOptional(node.Get<PrismAstNode?>("body"), classScope);
             if (type == "ModuleNode")
                 return new ModuleDeclaration(constant, body, classScope.Count);
@@ -125,7 +152,7 @@ public sealed partial class RubyInterpreter
 
         if (type == "SingletonClassNode")
         {
-            var classScope = new Scope(node.Get<string[]>("locals"), parent: null, scope.SourceEncoding, scope.SourceBytes);
+            var classScope = scope.Child(node, capturesParent: false);
             return new SingletonClassDeclaration(node.Offset, Prepare(node.Get<PrismAstNode>("expression"), scope),
                 PrepareOptional(node.Get<PrismAstNode?>("body"), classScope), classScope.Count);
         }
@@ -331,13 +358,17 @@ public sealed partial class RubyInterpreter
 
         if (type == "CallNode")
         {
+            var callOffset = node.Get<int?>("message_loc") ?? node.Get<int?>("call_operator_loc") ?? node.Offset;
+            scope.RecordCall(callOffset);
+            if (callOffset != node.Offset)
+                scope.SourceContext.CallOrigins![callOffset] = node.Offset;
             var receiver = node.Get<PrismAstNode?>("receiver");
             var block = node.Get<PrismAstNode?>("block");
             if (block is not null && block.Kind != "BlockNode")
                 return new Unsupported(node.Offset, "Block argument forwarding is unsupported.");
 
             var flags = node.Flags;
-            return new Call(node.Offset, ReadPrismString(node, "name"),
+            return new Call(callOffset, ReadPrismString(node, "name"),
                 SafeNavigation: (flags & PrismAstNode.SafeNavigation) != 0,
                 AllowsPrivate: (flags & PrismAstNode.IgnoreVisibility) != 0,
                 VariableCall: (flags & PrismAstNode.VariableCall) != 0,
@@ -348,18 +379,34 @@ public sealed partial class RubyInterpreter
             };
         }
 
+        if (type == "SourceLineNode")
+            return new SmallIntegerLiteral(scope.SourceContext.LineAt(node.Offset));
+
+        if (type == "SourceFileNode")
+        {
+            var filename = scope.SourceContext.DisplayFilename;
+            return filename is null
+                ? new EncodedStringLiteral("(eval)"u8.ToArray(), RubyEncodingKind.Ascii8Bit)
+                : new EncodedStringLiteral(filename.Bytes.ToArray(), filename.Encoding.Kind);
+        }
+
         if (type == "StringNode")
         {
             var bytes = ReadPrismBytes(node, "unescaped");
-            var encoding = StringEncoding(node, scope);
+            var encoding = node.LiteralEncoding(scope.SourceEncoding);
             return encoding == RubyEncodingKind.Utf8 && TryDecodeUtf8(bytes, out var text)
                 ? new StringLiteral(text) : new EncodedStringLiteral(bytes, encoding);
         }
 
         if (type == "SymbolNode")
         {
-            var name = ReadPrismString(node, "unescaped");
-            return name is null ? new Unsupported(node.Offset, "Only UTF-8 text is supported.") : new SymbolLiteral(name);
+            var bytes = ReadPrismBytes(node, "unescaped");
+            var encoding = node.LiteralEncoding(scope.SourceEncoding);
+            if (encoding == RubyEncodingKind.Ascii8Bit && !RubyString.IsAscii(bytes))
+                return new InterpolatedString([new EncodedStringLiteral(bytes, encoding)], Symbol: true)
+                    { Encoding = encoding };
+            return TryDecodeUtf8(bytes, out var name) ? new SymbolLiteral(name)
+                : new Unsupported(node.Offset, "Only UTF-8 text is supported.");
         }
 
         if (type == "IntegerNode")
@@ -388,6 +435,9 @@ public sealed partial class RubyInterpreter
             return new RationalLiteral(numerator, node.Get<BigInteger>("denominator"));
         }
 
+        if (type == "ImaginaryNode")
+            return new ImaginaryLiteral(Prepare(node.Get<PrismAstNode>("numeric"), scope));
+
         if (type == "SelfNode")
             return new Intrinsic(IntrinsicValue.Self);
         if (type == "TrueNode")
@@ -407,7 +457,7 @@ public sealed partial class RubyInterpreter
         if (name is null)
             return new Unsupported(node.Offset, "Only UTF-8 text is supported.");
 
-        var methodScope = new Scope(node.Get<string[]>("locals"), parent: null, outerScope.SourceEncoding, outerScope.SourceBytes);
+        var methodScope = outerScope.Child(node, capturesParent: false);
         var parameters = PrepareMethodParameters(node.Get<PrismAstNode?>("parameters"), methodScope);
         return parameters is null ? new Unsupported(node.Offset, "Unsupported method parameters.") :
             new MethodDefinition(name, PrepareOptional(node.Get<PrismAstNode?>("body"), methodScope),
@@ -662,7 +712,7 @@ public sealed partial class RubyInterpreter
 
     private static BlockPlan PrepareBlock(PrismAstNode node, Scope outerScope)
     {
-        var scope = new Scope(node.Get<string[]>("locals"), outerScope, outerScope.SourceEncoding, outerScope.SourceBytes);
+        var scope = outerScope.Child(node, capturesParent: true);
         var parameters = node.Get<PrismAstNode?>("parameters");
         var slots = Array.Empty<LocalSlot>();
         var body = node.Get<PrismAstNode?>("body");
@@ -686,16 +736,19 @@ public sealed partial class RubyInterpreter
                 return new BlockPlan(new Unsupported(node.Offset, "Unsupported block parameters."), scope.Count, []);
             }
         }
+        scope.Locals.SetReflectionParameters(slots);
         return new BlockPlan(PrepareOptional(body, scope), scope.Count, slots);
     }
 
     private static Expression PrepareLambda(PrismAstNode node, Scope outerScope)
     {
-        var scope = new Scope(node.Get<string[]>("locals"), outerScope, outerScope.SourceEncoding, outerScope.SourceBytes);
+        var scope = outerScope.Child(node, capturesParent: true);
         var signature = node.Get<PrismAstNode?>("parameters");
         if (signature?.Kind == "BlockParametersNode")
             signature = signature.Get<PrismAstNode?>("parameters");
         var parameters = PrepareRequiredParameters(signature, scope);
+        if (parameters is not null)
+            scope.Locals.SetReflectionParameters(parameters);
         return parameters is null
             ? new Unsupported(node.Offset, "Unsupported lambda parameters.")
             : new LambdaPlan(PrepareOptional(node.Get<PrismAstNode?>("body"), scope), scope.Count, parameters);
@@ -716,23 +769,32 @@ public sealed partial class RubyInterpreter
             rest is { Kind: not "RestParameterNode" })
             return null;
 
-        LocalSlot Slot(PrismAstNode node) => scope.Resolve(node.Get<string>("name"), 0);
-
         var keywordRest = signature.Get<PrismAstNode?>("keyword_rest");
         if (keywordRest is { Kind: not ("KeywordRestParameterNode" or "NoKeywordsParameterNode") })
             return null;
+
+        var requiredSlots = required.Select(scope.BindParameter).ToArray();
+        var options = signature.Get<PrismAstNode[]>("optionals").Select(node => new DefaultParameter(
+            scope.BindParameter(node), Prepare(node.Get<PrismAstNode>("value"), scope))).ToArray();
+        LocalSlot? restSlot = rest?.Get<string?>("name") is null ? null : scope.BindParameter(rest);
+        var postSlots = post.Select(scope.BindParameter).ToArray();
         var keywords = signature.Get<PrismAstNode[]>("keywords").Select(node => new KeywordParameter(
             ReadPrismString(node, "name") ?? throw ErrorAt(node.Offset, "Only UTF-8 text is supported."),
-            Slot(node), node.Kind == "OptionalKeywordParameterNode" ?
+            scope.BindParameter(node), node.Kind == "OptionalKeywordParameterNode" ?
                 Prepare(node.Get<PrismAstNode>("value"), scope) : null)).ToArray();
+        LocalSlot? keywordRestSlot = keywordRest is { Kind: "KeywordRestParameterNode" } &&
+            keywordRest.Get<string?>("name") is not null ? scope.BindParameter(keywordRest) : null;
 
-        return new PositionalParameters(required.Select(Slot).ToArray(),
-            signature.Get<PrismAstNode[]>("optionals").Select(node => new DefaultParameter(
-                Slot(node), Prepare(node.Get<PrismAstNode>("value"), scope))).ToArray(),
-            rest is not null, rest?.Get<string?>("name") is null ? null : Slot(rest), post.Select(Slot).ToArray(),
-            keywords, keywordRest?.Kind == "KeywordRestParameterNode",
-            keywordRest is { Kind: "KeywordRestParameterNode" } && keywordRest.Get<string?>("name") is not null
-                ? Slot(keywordRest) : null, keywordRest?.Kind == "NoKeywordsParameterNode");
+        scope.Locals.SetReflectionParameters([
+            .. requiredSlots, .. options.Select(parameter => parameter.Slot),
+            .. (restSlot is { } restIndex ? new[] { restIndex } : []),
+            .. postSlots,
+            .. keywords.Where(parameter => parameter.Default is null).Select(parameter => parameter.Slot),
+            .. keywords.Where(parameter => parameter.Default is not null).Select(parameter => parameter.Slot),
+            .. (keywordRestSlot is { } keywordRestIndex ? new[] { keywordRestIndex } : [])
+        ]);
+        return new PositionalParameters(requiredSlots, options, rest is not null, restSlot, postSlots, keywords,
+            keywordRest?.Kind == "KeywordRestParameterNode", keywordRestSlot, keywordRest?.Kind == "NoKeywordsParameterNode");
     }
 
     private static LocalSlot[]? PrepareRequiredParameters(PrismAstNode? signature, Scope scope)
@@ -750,7 +812,7 @@ public sealed partial class RubyInterpreter
             required.Any(parameter => parameter.Kind != "RequiredParameterNode"))
             return null;
 
-        return required.Select(parameter => scope.Resolve(parameter.Get<string>("name"), 0)).ToArray();
+        return required.Select(scope.BindParameter).ToArray();
     }
 
     private static Expression PrepareOptional(PrismAstNode? node, Scope scope) =>
@@ -794,7 +856,7 @@ public sealed partial class RubyInterpreter
     private static byte[] ReadPrismBytes(PrismAstNode node, string property) =>
         Encoding.Latin1.GetBytes(node.Get<string>(property));
 
-    private static bool TryDecodeUtf8(byte[] bytes, out string text)
+    private static bool TryDecodeUtf8(ReadOnlySpan<byte> bytes, out string text)
     {
         try
         {
@@ -807,10 +869,6 @@ public sealed partial class RubyInterpreter
             return false;
         }
     }
-
-    private static RubyEncodingKind StringEncoding(PrismAstNode node, Scope scope) =>
-        (node.Flags & PrismAstNode.ForcedUtf8Encoding) != 0 ? RubyEncodingKind.Utf8 :
-        (node.Flags & PrismAstNode.ForcedBinaryEncoding) != 0 ? RubyEncodingKind.Ascii8Bit : scope.SourceEncoding;
 
     // Both Prism transports now carry the parser's authoritative source tag.
     // This stage deliberately accepts the three encodings represented by the
@@ -826,28 +884,52 @@ public sealed partial class RubyInterpreter
         };
     }
 
-    private sealed class Scope
+    private sealed class Scope(string[] names, LocalScope? parent, SourceContext sourceContext, byte[] sourceBytes,
+        Dictionary<int, LocalScope> localScopes)
     {
-        private readonly Dictionary<string, int> slots = new(StringComparer.Ordinal);
-        private readonly Scope? parent;
+        internal LocalScope Locals { get; } = new(names, parent, sourceContext.Encoding);
+        private readonly HashSet<string> parameters = new(StringComparer.Ordinal);
+        private int unnamedSlots;
 
-        public Scope(string[] names, Scope? parent, RubyEncodingKind sourceEncoding, byte[] sourceBytes)
-        {
-            this.parent = parent;
-            SourceEncoding = sourceEncoding;
-            SourceBytes = sourceBytes;
-            foreach (var name in names)
-                slots.Add(name, slots.Count);
-        }
+        public int Count => Locals.Count + unnamedSlots;
+        public SourceContext SourceContext { get; } = sourceContext;
+        public RubyEncodingKind SourceEncoding => SourceContext.Encoding;
+        public byte[] SourceBytes { get; } = sourceBytes;
 
-        public int Count => slots.Count;
-        public RubyEncodingKind SourceEncoding { get; }
-        public byte[] SourceBytes { get; }
+        internal Scope Child(PrismAstNode node, bool capturesParent) =>
+            new(node.Get<string[]>("locals"), capturesParent ? Locals : null, SourceContext, SourceBytes, localScopes);
+
+        internal void RecordCall(int offset) => localScopes[offset] = Locals;
 
         public LocalSlot Resolve(PrismAstNode node) =>
             Resolve(node.Get<string>("name"), node.Get<int>("depth"));
 
-        public LocalSlot Resolve(string name, int depth)
+        public LocalSlot Resolve(string name, int depth) => Locals.Resolve(name, depth);
+
+        public LocalSlot BindParameter(PrismAstNode parameter)
+        {
+            var name = parameter.Get<string>("name");
+            // Repeated underscore-prefixed parameters have physical slots for
+            // forwarding, but only their first binding has a lexical name.
+            return parameters.Add(name) ? Resolve(name, 0) : new LocalSlot(0, Locals.Count + unnamedSlots++);
+        }
+    }
+
+    // Runtime lexical metadata holds names and slot indices without retaining
+    // the parsed tree or source bytes. Values stay in the corresponding frames.
+    internal sealed class LocalScope(string[] names, LocalScope? parent, RubyEncodingKind sourceEncoding)
+    {
+        private readonly string[] names = names;
+        private readonly LocalScope? parent = parent;
+        private readonly RubyEncodingKind sourceEncoding = sourceEncoding;
+        private readonly Dictionary<string, int> slots = names.Select((name, index) => (name, index))
+            .ToDictionary(item => item.name, item => item.index, StringComparer.Ordinal);
+        private readonly bool hasNonAsciiNames = names.Any(name => !IsAsciiLocalName(name));
+        private string[]? reflectionNames;
+
+        internal int Count => slots.Count;
+
+        internal LocalSlot Resolve(string name, int depth)
         {
             var scope = this;
             for (var i = 0; i < depth; i++)
@@ -855,5 +937,69 @@ public sealed partial class RubyInterpreter
 
             return new LocalSlot(depth, scope.slots[name]);
         }
+
+        internal LocalSlot? FindLocal(string name, RubyEncodingKind encoding)
+        {
+            var ascii = IsAsciiLocalName(name);
+            var depth = 0;
+            for (var scope = this; scope is not null; scope = scope.parent, depth++)
+                if ((ascii || scope.sourceEncoding == encoding) && scope.slots.TryGetValue(name, out var index))
+                    return new LocalSlot(depth, index);
+            return null;
+        }
+
+        internal void SetReflectionParameters(IEnumerable<LocalSlot> parameters)
+        {
+            var visible = parameters.Where(slot => slot.Index < names.Length).Select(slot => names[slot.Index]).ToArray();
+            if (!names.Take(visible.Length).SequenceEqual(visible))
+                reflectionNames = [.. visible, .. names.Except(visible, StringComparer.Ordinal)];
+        }
+
+        internal IEnumerable<(string Name, RubyEncodingKind Encoding)> EnumerateLocalNames()
+        {
+            for (var scope = this; scope is not null; scope = scope.parent)
+                foreach (var name in scope.reflectionNames ?? scope.names)
+                    yield return (name, scope.sourceEncoding);
+        }
+
+        internal bool HasNonAsciiNamesIn(RubyEncodingKind encoding)
+        {
+            for (var scope = this; scope is not null; scope = scope.parent)
+                if (scope.sourceEncoding == encoding && scope.hasNonAsciiNames)
+                    return true;
+            return false;
+        }
+
+        // Prism accepts enclosing scopes outermost first. Preserve empty scopes
+        // to retain depth, then add a separate overlay for newly parsed locals.
+        internal byte[] EncodeEvalScopes(RubyEncodingKind encoding)
+        {
+            var scopes = new List<LocalScope>();
+            for (var scope = this; scope is not null; scope = scope.parent)
+                scopes.Add(scope);
+
+            using var storage = new MemoryStream();
+            using var writer = new BinaryWriter(storage);
+            writer.Write(scopes.Count + 1);
+            for (var i = scopes.Count - 1; i >= 0; i--)
+            {
+                var scope = scopes[i];
+                var visible = scope.sourceEncoding == encoding || !scope.hasNonAsciiNames
+                    ? scope.names : scope.names.Where(IsAsciiLocalName).ToArray();
+                writer.Write(visible.Length);
+                foreach (var name in visible)
+                {
+                    var bytes = Encoding.Latin1.GetBytes(name);
+                    writer.Write(bytes.Length);
+                    writer.Write(bytes);
+                }
+            }
+            writer.Write(0);
+            writer.Flush();
+            return storage.ToArray();
+        }
+
+        private static bool IsAsciiLocalName(string name) =>
+            name.AsSpan().IndexOfAnyInRange((char)128, char.MaxValue) < 0;
     }
 }

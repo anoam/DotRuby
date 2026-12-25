@@ -24,13 +24,10 @@ public sealed partial class RubyInterpreter
     private RubyValue ArrayRejectBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
+            throw ArrayMutationArityError(arguments.Length, "0", block);
         if (block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, "reject!", []);
 
-        // The original delegate owns block bindings and control targets. This
-        // adapter only inverts its normal return; it creates no Ruby call frame.
-        return ArraySelectBang(receiver, arguments,
-            values => Boolean(!IsTruthy(block(values))), "reject!");
+        return ArrayFilterInPlace(receiver, block, keep: false, detachInitially: true);
     }
 }

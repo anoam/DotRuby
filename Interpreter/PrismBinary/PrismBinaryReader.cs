@@ -173,10 +173,16 @@ internal sealed class PrismBinaryReader(byte[] data, byte[] source)
                 return negative ? -integer : integer;
             }
             case 'L':
-                if (Byte() != 0)
-                    SkipLocation();
-                break;
+                if (Byte() == 0)
+                    return null;
+                goto case 'l';
             case 'l':
+                if (keep)
+                {
+                    var offset = Count();
+                    VarUInt(); // Source length.
+                    return offset;
+                }
                 SkipLocation();
                 break;
             case 'f':

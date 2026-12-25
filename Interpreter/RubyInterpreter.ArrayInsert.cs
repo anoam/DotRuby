@@ -2,11 +2,11 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private RubyValue ArrayInsert(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayInsert(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.IsEmpty)
-            throw ArgumentError(0, "1+");
-        CheckArrayMutable(receiver);
+            throw ArrayMutationArityError(0, "1+", block);
+        CheckArrayMutable(receiver, block);
         // rb_ary_insert converts even when no objects follow the index.
         var position = StringByteIndex(arguments[0]);
         if (arguments.Length == 1)
@@ -30,7 +30,7 @@ public sealed partial class RubyInterpreter
             throw ArrayWriteIndexTooBig(position >= array.Count ? position : retained + values.Length);
         // Splice's native modify path rechecks frozen after conversion and
         // bounds errors. Varargs are raw values, never replacement to_ary.
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         array.Splice((int)position, 0, values, nil);
         return receiver;
     }

@@ -2,11 +2,12 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private RubyValue HashReplace(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue HashReplace(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
+            throw FixedArgumentError(arguments.Length, 1, block);
         var hash = (RubyHash)receiver.Reference!;
+        CheckHashMutable(hash, block);
         var value = arguments[0];
         if (ReferenceEquals(hash, value.Reference))
             return receiver;

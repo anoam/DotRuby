@@ -113,19 +113,18 @@ public sealed class RationalRealPowerTests
             [Infinity, 0.0]
             -1
             """ + "\n"),
-        // CRuby returns Complex here. DotRuby retains the Float power boundary.
-        ("complex result boundary", """
-            [0.5, Float::NAN, Rational(1, 2)].each do |exponent|
-              begin
-                puts Rational(-1) ** exponent
-              rescue Math::DomainError => e
-                puts e.message
-              end
+        ("complex results", """
+            [0.5, Rational(1, 2), 1.5].each do |exponent|
+              z = Rational(-4).**(exponent) { raise }
+              puts [z.class, z.frozen?, 1.0 / z.real, z.imag].inspect
             end
+            z = Rational(-1) ** Float::NAN
+            puts [z.class, z.real.nan?, z.imag.nan?].inspect
             """, """
-            Float#** requires a Complex result
-            Float#** requires a Complex result
-            Float#** requires a Complex result
+            [Complex, true, Infinity, 2.0]
+            [Complex, true, Infinity, 2.0]
+            [Complex, true, Infinity, -8.0]
+            [Complex, true, true]
             """ + "\n")
     ];
 }

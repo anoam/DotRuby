@@ -25,10 +25,11 @@ internal sealed class RubyFrameBlocks
     }
 }
 
-// Ruby visibility declarations are lexical to an executing module body. Blocks
-// share this mutable policy; reopening a module creates a fresh one.
+// Blocks share the policy of their lexical class or module body. A reopened
+// class or module starts with a fresh policy.
 internal sealed class RubyMethodDefinitionPolicy(RubyModule owner)
 {
     public RubyModule Owner { get; } = owner;
+    public RubyMethodVisibility Visibility { get; set; }
     public bool ModuleFunction { get; set; }
 }

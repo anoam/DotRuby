@@ -94,9 +94,10 @@ public sealed class RangeEqlTests
 
         // The VM has the visibility API, but the Ruby-level public method is missing.
         var setVisibility = typeof(RubyModule).GetMethod("SetMethodVisibility", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        foreach (var makePrivate in new[] { false, true, false })
+        var visibilityType = setVisibility.GetParameters()[1].ParameterType;
+        foreach (var visibility in new[] { "Public", "Private", "Public" })
         {
-            Assert.True((bool)setVisibility.Invoke(integer, ["==", makePrivate])!);
+            Assert.True((bool)setVisibility.Invoke(integer, ["==", Enum.Parse(visibilityType, visibility)])!);
             comparison.Execute();
         }
         Assert.Equal("false\nfalse\ninteger_eql\ntrue\ninteger_eql\ntrue\n", output.ToString());

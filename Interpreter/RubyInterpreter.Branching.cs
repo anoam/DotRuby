@@ -6,7 +6,7 @@ public sealed partial class RubyInterpreter
 {
     private bool MatchesCase(RubyValue candidate, RubyValue subject, ExecutionFrame frame, int offset)
     {
-        var context = new RubyCallContext(frame.Self, offset, SourceContext: frame.SourceContext,
+        var context = new RubyCallContext(frame.Self, offset, AllowsPrivate: true, SourceContext: frame.SourceContext,
             DefinitionPolicy: frame.DefinitionPolicy);
         ReadOnlySpan<RubyValue> arguments = [subject];
         return IsTruthy(candidate.SendMessage(this, "===", arguments, in context));
@@ -50,7 +50,7 @@ public sealed partial class RubyInterpreter
     private sealed record DefinedText(string Text) : DefinedCheck;
     private sealed record DefinedMissing : DefinedCheck;
     private sealed record DefinedGlobal(string Name) : DefinedCheck;
-    private sealed record DefinedInstance(string Name) : DefinedCheck;
+    private sealed record DefinedInstance(InstanceVariableKey Name) : DefinedCheck;
     private sealed record DefinedConstant(ConstantSite Site, BytecodeProgram? Parent, DefinedCheck? ParentCheck) : DefinedCheck;
     private sealed record DefinedCall(string Name, bool AllowsPrivate, BytecodeProgram? Receiver,
         DefinedCheck? ReceiverCheck, DefinedCheck[] Arguments) : DefinedCheck;
@@ -73,7 +73,7 @@ public sealed partial class RubyInterpreter
             case DefinedGlobal variable:
                 return globals.ContainsKey(variable.Name) ? "global-variable" : null;
             case DefinedInstance variable:
-                return frame.Self.Reference is { } instance && !instance.ReadInstanceVariable(variable.Name).IsUnset
+                return !ReadInstanceVariableSlot(frame.Self, variable.Name).IsUnset
                     ? "instance-variable" : null;
             case DefinedConstant constant:
                 if (constant.ParentCheck is not null && DefinedDescription(constant.ParentCheck, frame) is null)
@@ -105,7 +105,14 @@ public sealed partial class RubyInterpreter
                 }
 
                 var method = GetLookupClass(receiver).FindMethod(call.Name);
-                return method is { } resolved && (!resolved.IsPrivate || call.AllowsPrivate) ? "method" : null;
+                if (method is not { } resolved)
+                    return null;
+                return resolved.Visibility switch
+                {
+                    RubyMethodVisibility.Protected => IsDefinedProtectedCall(frame.Self, receiver, resolved, call) ? "method" : null,
+                    RubyMethodVisibility.Private => call.AllowsPrivate ? "method" : null,
+                    _ => "method"
+                };
             case DefinedAll all:
                 return all.Items.All(item => DefinedDescription(item, frame) is not null) ? "expression" : null;
             case DefinedYield:
@@ -121,6 +128,9 @@ public sealed partial class RubyInterpreter
 
     private sealed partial class BytecodeCompiler
     {
+        private InstanceVariableKey LexicalInstanceVariableName(string name) =>
+            InstanceVariableKey.FromSourceName(name, sourceContext?.Encoding ?? RubyEncodingKind.Utf8);
+
         private DefinedCheck CompileDefined(Expression value)
         {
             BytecodeProgram CompileValue(Expression expression) =>
@@ -131,7 +141,7 @@ public sealed partial class RubyInterpreter
             {
                 Statements { Body.Length: 1 } statements => CompileDefined(statements.Body[0]),
                 LocalRead => new DefinedText("local-variable"),
-                InstanceVariableRead variable => new DefinedInstance(variable.Name),
+                InstanceVariableRead variable => new DefinedInstance(LexicalInstanceVariableName(variable.Name)),
                 GlobalRead global => new DefinedGlobal(global.Name),
                 CurrentError => new DefinedText("global-variable"),
                 LocalWrite or LocalMultiWrite or LocalCopy or LocalOperatorWrite or InstanceVariableWrite or ConstantWrite or GlobalWrite =>

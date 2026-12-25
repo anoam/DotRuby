@@ -652,16 +652,7 @@ public sealed partial class RubyInterpreter
             if (name.Bytes.Contains((byte)0))
                 throw ArgumentError("invalid encoding name (NUL byte)");
 
-            // Encoding names are ASCII. Do not project arbitrary input through
-            // the host text boundary just to reject an unknown byte name.
-            var asciiName = RubyString.IsAscii(name.Bytes) ? Encoding.ASCII.GetString(name.Bytes) : null;
-            encoding = asciiName?.ToUpperInvariant() switch
-            {
-                "UTF-8" or "CP65001" or "EXTERNAL" or "LOCALE" or "FILESYSTEM" => utf8Encoding,
-                "US-ASCII" or "ASCII" or "ANSI_X3.4-1968" or "646" => usAsciiEncoding,
-                "ASCII-8BIT" or "BINARY" or "INTERNAL" => binaryEncoding,
-                _ => null
-            };
+            encoding = FindStringEncoding(name);
             if (encoding is null)
             {
                 // CRuby formats the original argument after an unsuccessful
@@ -681,6 +672,19 @@ public sealed partial class RubyInterpreter
             text.ChangeEncoding(encoding);
         }
         return receiver;
+    }
+
+    private RubyEncoding? FindStringEncoding(RubyString name)
+    {
+        // Keep unknown byte names out of the host text projection.
+        var asciiName = RubyString.IsAscii(name.Bytes) ? Encoding.ASCII.GetString(name.Bytes) : null;
+        return asciiName?.ToUpperInvariant() switch
+        {
+            "UTF-8" or "CP65001" or "EXTERNAL" or "LOCALE" or "FILESYSTEM" => utf8Encoding,
+            "US-ASCII" or "ASCII" or "ANSI_X3.4-1968" or "646" => usAsciiEncoding,
+            "ASCII-8BIT" or "BINARY" or "INTERNAL" => binaryEncoding,
+            _ => null
+        };
     }
 
     private RubyValue StringStrip(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)

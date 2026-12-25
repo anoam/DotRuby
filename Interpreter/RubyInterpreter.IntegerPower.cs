@@ -40,7 +40,7 @@ public sealed partial class RubyInterpreter
     {
         var other = BinaryNumericOperand(arguments, block);
         if (other.Reference is RubyFloat floating)
-            return IntegerFloatPower(receiver, floating.Value, block);
+            return IntegerFloatPower(receiver, floating.Value);
         if (!other.IsInteger)
             return CoerceBinaryArithmetic(receiver, other, "**", block);
 
@@ -79,16 +79,17 @@ public sealed partial class RubyInterpreter
         return new RubyRational(rationalClass, RubyValue.FromInteger(negative ? -1 : 1, integerClass), denominator);
     }
 
-    private RubyValue IntegerFloatPower(RubyValue receiver, double exponent, RubyBlock? block)
+    private RubyValue IntegerFloatPower(RubyValue receiver, double exponent)
     {
         // fix_pow handles zero before pow, so 0 ** NaN is positive zero.
         if (receiver.IsSmallInteger && receiver.SmallInteger == 0)
             return new RubyFloat(floatClass, exponent == 0 ? 1.0 : exponent < 0 ? double.PositiveInfinity : 0.0);
 
         var value = IntegerToDouble(receiver);
-        // rb_big_pow's polar helper also returns a real Float for integral and infinite angles.
-        if (value < 0 && exponent != Math.Round(exponent))
-            throw CreateBinaryMessageError(mathDomainErrorClass, "Integer#** requires a Complex result", block);
+        // rb_big_pow enters the polar helper for all Float exponents of a
+        // negative base. fix_pow enters it only for a fractional or NaN exponent.
+        if (value < 0 && (!receiver.IsSmallInteger || exponent != Math.Round(exponent)))
+            return NegativeBasePolarPower(value, exponent);
         return new RubyFloat(floatClass, Math.Pow(value, exponent));
     }
 

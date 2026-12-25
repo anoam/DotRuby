@@ -77,7 +77,7 @@ public sealed partial class RubyInterpreter
             return Boolean(RubyString.EqualsBytesAndEncoding((RubyString)receiver.Reference!, text));
         // rb_str_equal probes public to_str, but delegates to RHS == without
         // converting. Like Array ==, general respond_to? hooks remain bounded.
-        if (GetLookupClass(right).FindMethod("to_str") is not { IsPrivate: false })
+        if (GetLookupClass(right).FindMethod("to_str") is not { IsPublic: true })
             return rubyFalse;
         return ReverseNativeEqual(right, receiver);
     }

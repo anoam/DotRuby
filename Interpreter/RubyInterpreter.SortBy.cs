@@ -4,15 +4,15 @@ public sealed partial class RubyInterpreter
 {
     private RubyValue ArraySortByBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        if (!arguments.IsEmpty) throw ArgumentError(arguments.Length, "0");
+        if (!arguments.IsEmpty) throw ArrayMutationArityError(arguments.Length, "0", block);
         if (block is null) return new RubyMethodEnumerator(enumeratorClass, receiver, "sort_by!", []);
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         ((RubyArray)receiver.Reference!).PrepareForWrite();
         // array.c's ifunc bridge forwards exactly one first argument (nil for
         // zero yields), even when a current private sort_by yields many values.
         var sorted = InvokeEnumerableProtocol(receiver, "sort_by", [],
             values => block([values.IsEmpty ? (RubyValue)nil : values[0]]));
-        ArrayReplace(receiver, [sorted]);
+        ArrayReplace(receiver, [sorted], block);
         return receiver;
     }
 

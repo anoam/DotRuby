@@ -7,7 +7,7 @@ public sealed partial class RubyInterpreter
         var minimum = block is null ? 1 : 0;
         var maximum = block is null ? 3 : 2;
         if (arguments.Length < minimum || arguments.Length > maximum)
-            throw ArgumentError(arguments.Length, $"{minimum}..{maximum}");
+            throw ArrayMutationArityError(arguments.Length, $"{minimum}..{maximum}", block);
 
         var array = (RubyArray)receiver.Reference!;
         var selectors = block is null ? arguments[1..] : arguments;
@@ -46,7 +46,7 @@ public sealed partial class RubyInterpreter
                 ? array.Count - start : StringByteIndex(selectors[1]);
         }
 
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         array.PrepareForWriteDuringSort();
         if (length < 0)
             return receiver;

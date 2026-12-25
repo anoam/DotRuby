@@ -7,13 +7,13 @@ public sealed partial class RubyInterpreter
     private RubyValue ArrayFlatten(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
         FlattenArray(receiver, arguments, bang: false);
 
-    private RubyValue ArrayFlattenBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments) =>
-        FlattenArray(receiver, arguments, bang: true);
+    private RubyValue ArrayFlattenBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block) =>
+        FlattenArray(receiver, arguments, bang: true, block);
 
-    private RubyValue FlattenArray(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool bang)
+    private RubyValue FlattenArray(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, bool bang, RubyBlock? block = null)
     {
-        if (arguments.Length > 1) throw ArgumentError(arguments.Length, "0..1");
-        if (bang) CheckArrayMutable(receiver);
+        if (arguments.Length > 1) throw bang ? ArrayMutationArityError(arguments.Length, "0..1", block) : ArgumentError(arguments.Length, "0..1");
+        if (bang) CheckArrayMutable(receiver, block);
         var level = -1;
         if (!arguments.IsEmpty && arguments[0].Reference != nil)
         {
@@ -74,7 +74,7 @@ public sealed partial class RubyInterpreter
         if (!bang) return result;
         // No receiver writes occur before full traversal. Callback effects stay
         // visible on errors; successful replacement performs a second frozen check.
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         source.ReplaceContents(result.Elements);
         return receiver;
 

@@ -41,7 +41,7 @@ public sealed partial class RubyInterpreter
     {
         var includePrivate = IsTruthy(includeAll);
         var known = staticIdentifiers.Contains(name);
-        if (known && GetLookupClass(receiver).FindMethod(name) is { } method && (includePrivate || !method.IsPrivate))
+        if (known && GetLookupClass(receiver).FindMethod(name) is { } method && (includePrivate || method.IsPublic))
             return rubyTrue;
         // rb_check_id returns0 for unpinned dynamic symbols/unknown Strings.
         // That branch preserves the hook result AND original include_all value.
@@ -109,14 +109,14 @@ public sealed partial class RubyInterpreter
             // check_funcall_failed starts at the actual MM callable owner,
             // including that owner but excluding earlier receiver overrides.
             if (respond > 0 || customMissingAnswer &&
-                lookup.FindMethodFrom(name, missingMethod.Entry) is not { IsPrivate: false }) throw;
+                lookup.FindMethodFrom(name, missingMethod.Entry) is not { IsPublic: true }) throw;
             return default;
         }
     }
 
     private (RubyMethod Method, RubyBlock? CallerBlock)? pendingProtocolBinding;
 
-    private RubyValue InvokeProtocolHook(ResolvedMethod method, RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
+    internal RubyValue InvokeProtocolHook(ResolvedMethod method, RubyValue receiver, ReadOnlySpan<RubyValue> arguments,
         bool initializeArityError, RubyBlock? block = null, SourceContext? sourceContext = null,
         RubyMethodDefinitionPolicy? definitionPolicy = null)
     {

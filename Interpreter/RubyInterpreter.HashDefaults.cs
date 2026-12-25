@@ -9,9 +9,11 @@ public sealed partial class RubyInterpreter
 
     private RubyValue InitializeHash(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        if (arguments.Length > (block is null ? 1 : 0))
-            throw ArgumentError(arguments.Length, block is null ? "0..1" : "0");
         var hash = (RubyHash)receiver.Reference!;
+        CheckHashMutable(hash, block);
+        if (arguments.Length > (block is null ? 1 : 0))
+            throw CreateBinaryMessageError(argumentErrorClass,
+                $"wrong number of arguments (given {arguments.Length}, expected {(block is null ? "0..1" : "0")})", block);
         if (block is not null)
             hash.SetProcDefault(capturedHashProcs.GetValue(block, value => new RubyProc(procClass, value)));
         else
@@ -43,12 +45,13 @@ public sealed partial class RubyInterpreter
         return value.IsUnset ? nil : value;
     }
 
-    private RubyValue SetHashDefaultProc(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue SetHashDefaultProc(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length != 1)
-            throw ArgumentError(arguments.Length, "1");
+            throw FixedArgumentError(arguments.Length, 1, block);
         var value = arguments[0];
         var hash = (RubyHash)receiver.Reference!;
+        CheckHashMutable(hash, block);
         if (value.Reference == nil)
         {
             hash.SetScalarDefault(nil);

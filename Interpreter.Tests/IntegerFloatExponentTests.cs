@@ -75,25 +75,22 @@ public sealed class IntegerFloatExponentTests
             [true, -0.0, -Infinity]
             [0.0, 1.0, -0.0, -Infinity]
             """ + "\n"),
-        // CRuby returns Complex here. DotRuby follows its Float#** domain boundary.
-        ("complex result boundary", """
-            [-2, -(2 ** 70)].each do |base|
-              begin
-                puts base ** 0.5
-              rescue Math::DomainError => e
-                puts e.message
-              end
-              begin
-                puts base.pow(Float::NAN)
-              rescue Math::DomainError => e
-                puts e.message
-              end
+        ("complex results", """
+            [-4, -(2 ** 70)].each do |base|
+              z = base ** 0.5
+              puts [z.class, z.frozen?, 1.0 / z.real, z.imag].inspect
+              z = base.pow(Float::NAN)
+              puts [z.class, z.real.nan?, z.imag.nan?].inspect
             end
+            z = (-16).pow(-0.25) { raise }
+            puts [z.class, (z.real - 0.3535533905932738).abs < 1e-14,
+                  (z.imag + 0.3535533905932738).abs < 1e-14].inspect
             """, """
-            Integer#** requires a Complex result
-            Integer#** requires a Complex result
-            Integer#** requires a Complex result
-            Integer#** requires a Complex result
+            [Complex, true, Infinity, 2.0]
+            [Complex, true, true]
+            [Complex, true, Infinity, 34359738368.0]
+            [Complex, true, true]
+            [Complex, true, true]
             """ + "\n")
     ];
 }

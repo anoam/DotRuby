@@ -26,16 +26,16 @@ public sealed partial class RubyInterpreter
         RubyBlock? block, string methodName)
     {
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
+            throw ArrayMutationArityError(arguments.Length, "0", block);
         if (block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, methodName, []);
 
-        return ArrayFilterInPlace(receiver, block, detachInitially: true);
+        return ArrayFilterInPlace(receiver, block, keep: true, detachInitially: true);
     }
 
-    private RubyValue ArrayFilterInPlace(RubyValue receiver, RubyBlock block, bool detachInitially)
+    private RubyValue ArrayFilterInPlace(RubyValue receiver, RubyBlock block, bool keep, bool detachInitially)
     {
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         var source = (RubyArray)receiver.Reference!;
         if (detachInitially)
             source.PrepareForWrite();
@@ -46,11 +46,11 @@ public sealed partial class RubyInterpreter
             for (; i < source.Count; i++)
             {
                 var element = source[i];
-                if (!IsTruthy(block([element])))
+                if (IsTruthy(block([element])) != keep)
                     continue;
                 if (i != j)
                 {
-                    CheckArrayMutable(receiver);
+                    CheckArrayMutable(receiver, block);
                     source.Store(j, element, nil);
                 }
                 j++;
@@ -63,7 +63,7 @@ public sealed partial class RubyInterpreter
             // the current element and unprocessed tail on errors/nonlocal exits.
             if (j < source.Count && j < i)
             {
-                CheckArrayMutable(receiver);
+                CheckArrayMutable(receiver, block);
                 source.RemoveRange(j, Math.Min(i, source.Count) - j);
             }
         }

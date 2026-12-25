@@ -21,14 +21,20 @@ public sealed partial class RubyInterpreter
 
     private RubyValue InvokeRangeMethod(RubyValue receiver, string name, ReadOnlySpan<RubyValue> arguments,
         RubyBlock? block, AncestorEntry? after, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy,
-        bool initializeArityError = false, bool allowsPrivate = true)
+        bool initializeArityError = false, bool allowsPrivate = true, RubyValue callerSelf = default)
     {
         var lookup = GetLookupClass(receiver);
         // Both rb_funcall and rb_call_super accept private methods. Only super
         // starts after the entry that owns the executing Range method.
         var method = lookup.FindMethod(name, after);
-        if (method is { } next && (allowsPrivate || !next.IsPrivate))
-            return InvokeProtocolHook(next, receiver, arguments, initializeArityError, block, sourceContext, definitionPolicy);
+        if (method is { } next)
+        {
+            if (next.Visibility == RubyMethodVisibility.Protected && !allowsPrivate && !IsProtectedCaller(callerSelf, next))
+                return InvokeDeniedProtected(receiver, name, arguments,
+                    new RubyCallContext(callerSelf, -1, SourceContext: sourceContext, DefinitionPolicy: definitionPolicy), block);
+            if (allowsPrivate || !next.IsPrivate)
+                return InvokeProtocolHook(next, receiver, arguments, initializeArityError, block, sourceContext, definitionPolicy);
+        }
 
         missingCall = after is not null ? MissingCall.Super :
             allowsPrivate ? MissingCall.Protocol : method is null ? MissingCall.Explicit : MissingCall.Private;

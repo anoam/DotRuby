@@ -8,8 +8,10 @@ public sealed partial class RubyInterpreter
         var destination = (RubyHash)receiver.Reference!;
         if (copy)
             receiver = destination = destination.Copy();
+        CheckHashMutable(destination, block);
         Exception InsertionError() => new RubyRaisedException(new RubyException(runtimeErrorClass,
             "can't add a new key into hash during iteration"), -1);
+        Exception FrozenEntryError() => FrozenWriteError(destination, block, -1);
         Func<RubyValue, RubyValue, RubyValue, RubyValue>? conflict = block is null ? null :
             (key, oldValue, newValue) => block([key, oldValue, newValue]);
         foreach (var argument in arguments)
@@ -30,7 +32,11 @@ public sealed partial class RubyInterpreter
                         $"can't convert {name} to Hash ({name}#to_hash gives {value.GetClass(integerClass).Name})");
             }
             foreach (var (key, entryValue) in ((RubyHash)value.Reference!).CheckedEntries(InsertionError))
-                destination.MergeEntry(key, entryValue, conflict, InsertionError);
+            {
+                if (conflict is null)
+                    CheckHashMutable(destination, block);
+                destination.MergeEntry(key, entryValue, conflict, InsertionError, frozenWriteError: FrozenEntryError);
+            }
         }
         return receiver;
     }

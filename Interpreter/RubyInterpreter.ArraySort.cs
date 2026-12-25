@@ -20,8 +20,8 @@ public sealed partial class RubyInterpreter
 
     private RubyValue ArraySortBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
-        if (!arguments.IsEmpty) throw ArgumentError(arguments.Length, "0");
-        CheckArrayMutable(receiver);
+        if (!arguments.IsEmpty) throw ArrayMutationArityError(arguments.Length, "0", block);
+        CheckArrayMutable(receiver, block);
         var array = (RubyArray)receiver.Reference!;
         array.PrepareForWrite();
         if (array.Count < 2) return receiver;
@@ -35,14 +35,14 @@ public sealed partial class RubyInterpreter
             Returned();
             return sign;
         }, count);
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         array.CommitSortSubstitution(substitution, count);
         return receiver;
 
         void Returned()
         {
             if (array.IsFrozen)
-                throw new RubyRaisedException(new RubyException(frozenErrorClass, "array frozen during sort"), -1);
+                throw CreateBinaryMessageError(frozenErrorClass, "array frozen during sort", block);
         }
     }
 

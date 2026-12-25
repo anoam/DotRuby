@@ -33,8 +33,7 @@ public sealed partial class RubyInterpreter
                 // rb_ary_new3(1, entry), rather than a default empty array
                 // followed by push, owns this bucket's allocation provenance.
                 var replacement = new RubyArray(arrayClass, [entry]).WithNativeCapacity(1);
-                CheckHashMutable(result);
-                result.Set(key, replacement);
+                SetHashEntry(result, key, replacement, block);
             }
             return nil;
         });

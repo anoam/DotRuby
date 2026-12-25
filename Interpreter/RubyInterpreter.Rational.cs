@@ -24,51 +24,11 @@ internal sealed class RubyRational(RubyClass type, RubyValue numerator, RubyValu
 
 public sealed partial class RubyInterpreter
 {
-    private readonly HashSet<RubyRational> hashingRationals = [];
-    private readonly CatchScope rationalHashCatch = new(default, null);
-
-    // rb_eql for two Rational objects has only the identity shortcut.
-    private bool RationalKeysEqual(RubyValue query, RubyValue stored) =>
-        query.HasSameIdentity(stored) || IsTruthy(InvokeComparisonMethod(query, "eql?", stored));
-
-    private ulong RationalKeyHash(RubyValue key)
-    {
-        // obj_any_hash protects the call to #hash up to the outermost
-        // recursive entry. Conversion happens after the guard is released.
-        var rational = (RubyRational)key.Reference!;
-        var outermost = hashingRationals.Count == 0;
-        if (!hashingRationals.Add(rational))
-            throw new ThrowExit(rationalHashCatch, nil);
-        RubyValue result;
-        try { result = InvokeRangeMethod(key, "hash", [], null, null, null, null, initializeArityError: true); }
-        catch (ThrowExit exit) when (outermost && ReferenceEquals(exit.Target, rationalHashCatch))
-        {
-            result = RubyValue.FromInteger(0, integerClass);
-        }
-        finally { hashingRationals.Remove(rational); }
-
-        // CRuby 3.3.14 x86-64 packs a Bignum's magnitude, then restores
-        // its sign with FIXNUM_MIN. any_hash also maps zero to FIXNUM_MIN.
-        const long minimum = -(1L << 62);
-        var code = StrictToInteger(result, null);
-        long hash;
-        if (code.IsSmallInteger)
-            hash = code.SmallInteger;
-        else
-        {
-            var number = code.Integer;
-            hash = (long)(BigInteger.Abs(number) & ~minimum);
-            if (number.Sign < 0)
-                hash |= minimum;
-        }
-        return unchecked((ulong)(hash == 0 ? minimum : hash));
-    }
-
     private void InitializeRational(RubyModule kernel, RubyClass kernelSingleton)
     {
         var factory = new RubyMethod(true, KernelRational, preserveKeywords: true) { Arity = -1 };
         kernel.DefineMethod("Rational", factory);
-        kernelSingleton.DefineMethod("Rational", factory.WithVisibility(false));
+        kernelSingleton.DefineMethod("Rational", factory.WithVisibility(RubyMethodVisibility.Public));
         var singleton = GetSingletonClass(rationalClass, offset: -1);
         singleton.UndefineMethod("new");
         singleton.UndefineMethod("allocate");
@@ -83,13 +43,16 @@ public sealed partial class RubyInterpreter
         floatClass.DefineMethod("denominator", FloatFractionPart(numerator: false));
         rationalClass.DefineMethod("numerator", Reader(r => r.Numerator));
         rationalClass.DefineMethod("denominator", Reader(r => r.Denominator));
+        rationalClass.DefineMethod("marshal_dump", Reader(r =>
+        {
+            var pair = new RubyArray(arrayClass, [r.Numerator, r.Denominator]);
+            r.CopyInstanceVariablesTo(pair);
+            return pair;
+        }).WithVisibility(RubyMethodVisibility.Private));
         rationalClass.DefineMethod("hash", Reader(r => RubyValue.FromInteger(r.HashKey(), integerClass)));
         rationalClass.DefineMethod("positive?", Reader(r => Boolean(r.Sign > 0)));
         rationalClass.DefineMethod("negative?", Reader(r => Boolean(r.Sign < 0)));
-        // The fraction stays reduced. Reusing the denominator preserves its object identity.
-        var absoluteValue = Reader(r => r.Sign < 0
-            ? new RubyRational(rationalClass, RubyInteger.AbsoluteValue(integerClass, r.Numerator), r.Denominator)
-            : r);
+        var absoluteValue = Reader(r => AbsoluteRational(r));
         rationalClass.DefineMethod("abs", absoluteValue);
         rationalClass.DefineMethod("magnitude", absoluteValue);
         rationalClass.DefineMethod("to_f", Reader(r => new RubyFloat(floatClass, r.ToDouble())));
@@ -150,6 +113,11 @@ public sealed partial class RubyInterpreter
                 ? read((RubyRational)receiver.Reference!)
                 : throw ZeroArgumentError(arguments.Length, block)) { Arity = 0 };
     }
+
+    // The fraction stays reduced. Reusing the denominator preserves its object identity.
+    private RubyRational AbsoluteRational(RubyRational value) => value.Sign < 0
+        ? new RubyRational(rationalClass, RubyInteger.AbsoluteValue(integerClass, value.Numerator), value.Denominator)
+        : value;
 
     private RubyValue RationalEquals(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
@@ -529,7 +497,7 @@ public sealed partial class RubyInterpreter
             RubyValue.FromInteger(denominator, integerClass), block);
     }
 
-    private bool RationalExceptionOption(RubyHash keywords, RubyBlock? block)
+    private bool NumericConversionRaises(RubyHash keywords, RubyBlock? block)
     {
         var option = SingleKeywordOption(keywords, "exception", block);
         if (option.IsUnset || option.Reference == rubyTrue) return true;
@@ -549,7 +517,7 @@ public sealed partial class RubyInterpreter
         if (arguments.Length is < 1 or > 2)
             throw CreateBinaryMessageError(argumentErrorClass,
                 $"wrong number of arguments (given {arguments.Length}, expected 1..2)", block);
-        var raise = keywords is null || RationalExceptionOption(keywords, block);
+        var raise = keywords is null || NumericConversionRaises(keywords, block);
         var numerator = arguments[0];
         var denominator = arguments.Length == 1 ? RubyValue.FromInteger(1, integerClass) : arguments[1];
         if (numerator.Reference == nil || denominator.Reference == nil)

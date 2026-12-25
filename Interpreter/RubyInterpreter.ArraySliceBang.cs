@@ -2,13 +2,13 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private RubyValue ArraySliceBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArraySliceBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         // Unlike delete_at, the variable-arity native entry checks frozen even
         // before arity, conversions and selections which will remove nothing.
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         if (arguments.Length is not (1 or 2))
-            throw ArgumentError(arguments.Length, "1..2");
+            throw ArrayMutationArityError(arguments.Length, "1..2", block);
 
         var array = (RubyArray)receiver.Reference!;
         var capturedCount = array.Count;
@@ -38,7 +38,7 @@ public sealed partial class RubyInterpreter
         else
             // Native scalar path is precisely delete_at, including live bounds
             // and its secondary frozen gate. Selector callbacks run only once.
-            return ArrayDeleteAt(receiver, arguments);
+            return ArrayDeleteAt(receiver, arguments, block);
 
         // ary_slice_bang_by_rb_ary_splice normalizes against the live receiver.
         if (length < 0)
@@ -55,7 +55,7 @@ public sealed partial class RubyInterpreter
         var removed = new RubyArray(arrayClass, array.Elements.Slice((int)start, (int)length).ToArray()).WithNativeCapacity(length);
         if (length > 0)
         {
-            CheckArrayMutable(receiver);
+            CheckArrayMutable(receiver, block);
             array.RemoveRange((int)start, (int)length);
         }
         return removed;

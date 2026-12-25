@@ -13,10 +13,12 @@ public sealed partial class RubyInterpreter
         return result;
     }
 
-    private RubyValue HashCompactBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue HashCompactBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
-        return ((RubyHash)receiver.Reference!).RemoveNilValues(nil) ? receiver : nil;
+            throw ZeroArgumentError(arguments.Length, block);
+        var hash = (RubyHash)receiver.Reference!;
+        CheckHashMutable(hash, block);
+        return hash.RemoveNilValues(nil) ? receiver : nil;
     }
 }

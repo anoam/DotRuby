@@ -5,12 +5,12 @@ internal sealed class RubyKernelModule : RubyModule
     private readonly TextWriter output;
     private readonly RubyObject nil;
     private readonly Func<RubyValue, RubyString> convertToString;
-    private readonly Func<RubyValue, SourceContext?, bool, RubyValue> requireFeature;
+    private readonly Func<RubyValue, SourceContext?, bool, RubyBlock?, RubyValue> requireFeature;
     private readonly Func<int, string, RubyRaisedException> argumentError;
 
     internal RubyKernelModule(RubyClass moduleClass, RubyObject nil,
         TextWriter output, Func<RubyValue, RubyString> convertToString, RubyMethodBody objectToString,
-        Func<RubyValue, SourceContext?, bool, RubyValue> requireFeature,
+        Func<RubyValue, SourceContext?, bool, RubyBlock?, RubyValue> requireFeature,
         Func<int, string, RubyRaisedException> argumentError)
         : base("Kernel", moduleClass)
     {
@@ -28,11 +28,11 @@ internal sealed class RubyKernelModule : RubyModule
 
     private RubyValue Require(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy) =>
-        arguments.Length == 1 ? requireFeature(arguments[0], sourceContext, false) : throw argumentError(arguments.Length, "1");
+        arguments.Length == 1 ? requireFeature(arguments[0], sourceContext, false, block) : throw argumentError(arguments.Length, "1");
 
     private RubyValue RequireRelative(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy) =>
-        arguments.Length == 1 ? requireFeature(arguments[0], sourceContext, true) : throw argumentError(arguments.Length, "1");
+        arguments.Length == 1 ? requireFeature(arguments[0], sourceContext, true, block) : throw argumentError(arguments.Length, "1");
 
     private RubyValue Loop(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {

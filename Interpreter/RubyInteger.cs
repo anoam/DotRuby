@@ -11,6 +11,18 @@ public sealed class RubyInteger : RubyObject
 
     public BigInteger Value { get; }
 
+    internal static int ValueHash(RubyValue value)
+    {
+        // Integer.sqrt can leave a heap Integer inside the tagged range.
+        if (value.IsSmallInteger)
+        {
+            var number = value.SmallInteger;
+            return HashCode.Combine(true, unchecked((uint)number), (int)(number >> 32));
+        }
+
+        return HashCode.Combine(false, value.Integer);
+    }
+
     internal static RubyValue AbsoluteValue(RubyClass integerClass, RubyValue receiver)
     {
         if (receiver.IsSmallInteger)

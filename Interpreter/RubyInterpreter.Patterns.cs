@@ -63,7 +63,7 @@ public sealed partial class RubyInterpreter
 
         var method = GetLookupClass(value).FindMethod("deconstruct");
         RubyArray? array = null;
-        if (method is { } resolved && !resolved.IsPrivate)
+        if (method is { IsPublic: true } resolved)
             array = resolved.Invoke(value, []).Reference as RubyArray ??
                 throw ClassTypeError(offset, "deconstruct must return Array");
         if (root)
@@ -141,7 +141,7 @@ public sealed partial class RubyInterpreter
             return false;
 
         var method = GetLookupClass(value).FindMethod("deconstruct_keys");
-        if (method is not { } resolved || resolved.IsPrivate)
+        if (method is not { IsPublic: true } resolved)
             return false;
 
         var keys = pattern.Entries.Select(entry => ExecuteBytecode(entry.Key, frame)).ToArray();

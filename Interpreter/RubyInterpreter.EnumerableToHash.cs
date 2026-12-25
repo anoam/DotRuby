@@ -39,8 +39,7 @@ public sealed partial class RubyInterpreter
             // Conversion and length validation precede the frozen guard.
             var key = pair[0];
             var value = pair[1];
-            CheckHashMutable(result);
-            result.Set(key, value);
+            SetHashEntry(result, key, value, block);
             return result;
         });
         return result;

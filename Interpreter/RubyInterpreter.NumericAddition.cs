@@ -9,6 +9,9 @@ public sealed partial class RubyInterpreter
         if (other.IsInteger) return RubyInteger.Add(integerClass, receiver, arguments);
         if (other.Reference is RubyFloat floating)
             return new RubyFloat(floatClass, IntegerToDouble(receiver) + floating.Value);
+        // fix_plus invokes rb_complex_plus directly for a Complex RHS.
+        if (receiver.IsSmallInteger && other.Reference is RubyComplex complex)
+            return OffsetComplex(complex, receiver, subtract: false, block: null);
         return CoerceAddition(receiver, other);
     }
 

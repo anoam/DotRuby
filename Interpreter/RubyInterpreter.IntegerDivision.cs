@@ -112,7 +112,7 @@ public sealed partial class RubyInterpreter
 
         RubyValue Send(RubyValue target, string name, ReadOnlySpan<RubyValue> operands, bool allowsPrivate = false) =>
             InvokeRangeMethod(target, name, operands, null, null, null, null, initializeArityError: true,
-                allowsPrivate: allowsPrivate);
+                allowsPrivate: allowsPrivate, callerSelf: receiver);
     }
 
     private RubyMethod NumericDivModMethod(bool withQuotient) => new(false, (receiver, arguments, block) =>

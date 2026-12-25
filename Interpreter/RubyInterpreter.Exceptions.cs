@@ -148,16 +148,7 @@ public sealed partial class RubyInterpreter
     private RubyValue InitializeNameError(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
         AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy)
     {
-        var errorReceiver = default(RubyValue);
-        if (!arguments.IsEmpty && arguments[^1].Reference is RubyHash { IsKeywordArguments: true } keywords)
-        {
-            arguments = arguments[..^1];
-            var unknown = keywords.Entries.Where(entry => entry.Key.Reference is not RubySymbol { Name: "receiver" })
-                .Select(entry => DescribeMatchValue(entry.Key)).ToList();
-            if (unknown.Count != 0)
-                throw KeywordError(KeywordList("unknown", unknown));
-            errorReceiver = keywords.Get(InternSymbol("receiver"));
-        }
+        var errorReceiver = ExtractExceptionReceiver(ref arguments);
         var name = arguments.Length > 1 ? arguments[^1] : nil;
         if (arguments.Length > 1)
             arguments = arguments[..^1];
@@ -169,18 +160,70 @@ public sealed partial class RubyInterpreter
         return receiver;
     }
 
+    private RubyValue InitializeFrozenError(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
+        AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy)
+    {
+        var errorReceiver = ExtractExceptionReceiver(ref arguments);
+        var initialize = GetLookupClass(receiver).FindMethod("initialize", after: owner)!.Value;
+        initialize.Invoke(receiver, arguments, block, sourceContext, definitionPolicy);
+        if (!errorReceiver.IsUnset)
+            receiver.Reference!.WriteInstanceVariable("receiver", errorReceiver);
+        return receiver;
+    }
+
+    private RubyValue ExtractExceptionReceiver(ref ReadOnlySpan<RubyValue> arguments)
+    {
+        if (arguments.IsEmpty || arguments[^1].Reference is not RubyHash { IsKeywordArguments: true } keywords)
+            return default;
+
+        arguments = arguments[..^1];
+        var unknown = keywords.Entries.Where(entry => entry.Key.Reference is not RubySymbol { Name: "receiver" })
+            .Select(entry => DescribeMatchValue(entry.Key)).ToList();
+        if (unknown.Count != 0)
+            throw KeywordError(KeywordList("unknown", unknown));
+        return keywords.Get(InternSymbol("receiver"));
+    }
+
+    private RubyValue NameErrorName(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        return receiver.Reference is RubyNameError error && !error.RubyName.IsUnset ? error.RubyName : nil;
+    }
+
+    private RubyValue NameErrorReceiver(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        if (receiver.Reference is RubyNameError error && !error.RubyReceiver.IsUnset)
+            return error.RubyReceiver;
+        throw CreateBinaryMessageError(argumentErrorClass, "no receiver is available", block);
+    }
+
+    private RubyValue FrozenErrorReceiver(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
+    {
+        if (!arguments.IsEmpty)
+            throw ZeroArgumentError(arguments.Length, block);
+        var errorReceiver = receiver.Reference!.ReadInstanceVariable("receiver");
+        return !errorReceiver.IsUnset ? errorReceiver :
+            throw CreateBinaryMessageError(argumentErrorClass, "no receiver is available", block);
+    }
+
     private RubyValue InitializeException(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
     {
         if (arguments.Length > 1)
             throw ArgumentError(arguments.Length, "0..1");
 
         var instance = (RubyException)receiver.Reference!;
+        instance.DeferredMessage = null;
         if (!arguments.IsEmpty && arguments[0].Reference is RubyString message &&
             (IsAncestor(instance.Class, keyErrorClass) || IsAncestor(instance.Class, argumentErrorClass) ||
              IsAncestor(instance.Class, typeErrorClass) || IsAncestor(instance.Class, frozenErrorClass) ||
+             IsAncestor(instance.Class, syntaxErrorClass) || IsAncestor(instance.Class, loadErrorClass) ||
+             IsAncestor(instance.Class, runtimeErrorClass) ||
              IsAncestor(instance.Class, mathDomainErrorClass) || IsAncestor(instance.Class, floatDomainErrorClass) ||
              instance.Class == indexErrorClass || instance.Class == rangeErrorClass ||
-             instance.Class == zeroDivisionErrorClass || instance.Class == encodingCompatibilityErrorClass ||
+             instance.Class == zeroDivisionErrorClass || IsAncestor(instance.Class, encodingErrorClass) ||
              instance is RubyNameError))
         {
             instance.RetainedMessage = message;
@@ -210,11 +253,12 @@ public sealed partial class RubyInterpreter
         new(CreateException(type, [new RubyString(stringClass, binaryEncoding, message)], block), offset);
 
     private readonly HashSet<RubyObject> inspectingFrozenWrites = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<(HashSet<RubyObject> Scope, long Number)> inspectingFrozenSmallIntegers = [];
 
     private RubyRaisedException FrozenWriteError(RubyObject receiver, RubyBlock? block, int offset) =>
         FrozenObjectError(receiver, block, offset, inspectingFrozenWrites);
 
-    private RubyRaisedException FrozenObjectError(RubyObject receiver, RubyBlock? block, int offset,
+    private RubyRaisedException FrozenObjectError(RubyValue receiver, RubyBlock? block, int offset,
         HashSet<RubyObject> inspecting)
     {
         var prefix = InspectDiagnostic("can't modify frozen ", ObjectAsString(GetLookupClass(receiver)), ": ");
@@ -222,7 +266,9 @@ public sealed partial class RubyInterpreter
         error.WriteInstanceVariable("receiver", receiver);
         // rb_error_frozen_object initializes the exception with this same String
         // before asking the receiver for its representation.
-        var entered = inspecting.Add(receiver);
+        var entered = receiver.IsSmallInteger
+            ? inspectingFrozenSmallIntegers.Add((inspecting, receiver.SmallInteger))
+            : inspecting.Add(receiver.Reference!);
         try
         {
             var description = entered ? InspectValue(receiver) : null;
@@ -240,7 +286,13 @@ public sealed partial class RubyInterpreter
         }
         finally
         {
-            if (entered) inspecting.Remove(receiver);
+            if (entered)
+            {
+                if (receiver.IsSmallInteger)
+                    inspectingFrozenSmallIntegers.Remove((inspecting, receiver.SmallInteger));
+                else
+                    inspecting.Remove(receiver.Reference!);
+            }
         }
         return new RubyRaisedException(error, offset);
     }

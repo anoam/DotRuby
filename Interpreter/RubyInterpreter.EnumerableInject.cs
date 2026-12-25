@@ -108,8 +108,10 @@ public sealed partial class RubyInterpreter
     {
         var lookup = GetLookupClass(receiver);
         var method = lookup.FindMethod(name);
-        if (method is { } resolved && (allowsPrivate || !resolved.IsPrivate))
+        if (method is { } resolved && (allowsPrivate || resolved.IsPublic))
             return resolved.Invoke(receiver, [entry], null);
+        if (method is { Visibility: RubyMethodVisibility.Protected })
+            return InvokeDeniedProtected(receiver, name, [entry], new RubyCallContext(receiver, -1), block: null);
         var missing = lookup.FindMethod("method_missing");
         if (missing is { } hook && !hook.Method.HasSameImplementation(defaultMethodMissing))
             return hook.Invoke(receiver, [InternDynamicSymbol(name), entry], null);

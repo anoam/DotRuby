@@ -154,33 +154,20 @@ public sealed class FloatRealPowerTests
             TypeError
             coerce must return [x, y]
             """ + "\n"),
-        // CRuby returns Complex for these inputs. DotRuby currently supports only real powers.
-        ("complex result boundary", """
-            module Report
-              def initialize(text)
-                puts text.encoding.name, yield
-                super(text)
-              end
+        ("complex results", """
+            z = (-8.0).**(0.5) { raise }
+            puts [z.class, z.frozen?, 1.0 / z.real, (z.imag - 2.8284271247461903).abs < 1e-14].inspect
+            z = (-1.0) ** Float::NAN
+            puts [z.class, z.real.nan?, z.imag.nan?].inspect
+            [-0.5, -1.5].each do |exp|
+              z = (-Float::INFINITY) ** exp
+              puts [z.class, 1.0 / z.real, 1.0 / z.imag].inspect
             end
-            Math::DomainError.prepend(Report)
-            def power(base, exponent)
-              puts base.**(exponent) { :inner }
-            rescue Math::DomainError => e
-              puts e.message
-            end
-            power(-8.0, 0.5)
-            power(-1.0, Float::NAN)
-            power(-Float::INFINITY, -0.5)
             """, """
-            ASCII-8BIT
-            inner
-            Float#** requires a Complex result
-            ASCII-8BIT
-            inner
-            Float#** requires a Complex result
-            ASCII-8BIT
-            inner
-            Float#** requires a Complex result
+            [Complex, true, Infinity, true]
+            [Complex, true, true]
+            [Complex, Infinity, -Infinity]
+            [Complex, Infinity, Infinity]
             """ + "\n")
     ];
 }

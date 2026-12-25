@@ -10,7 +10,8 @@ public sealed partial class RubyInterpreter
         int? nativeSplatCount = null)
     {
         if (frame.Invocation is not { } call)
-            throw ErrorAt(offset, "super called outside of method");
+            throw new RubyRaisedException(new RubyException(noMethodErrorClass,
+                new RubyString(stringClass, binaryEncoding, "super called outside of method")), offset);
 
         var receiver = frame.Self;
         var resolved = GetLookupClass(receiver).FindMethod(call.Method.Name, after: call.Owner)
@@ -46,9 +47,18 @@ public sealed partial class RubyInterpreter
         RubyValue Invoke(ReadOnlySpan<RubyValue> values, int? splatCount)
         {
             var previous = pendingRestAllocation;
+            var previousMissing = pendingDispatchMethodMissing;
             pendingRestAllocation = splatCount is { } count ? (resolved.Method, count) : null;
+            if (previousMissing is { } dispatch && receiver.HasSameIdentity(dispatch.Receiver) &&
+                call.Method.Name == "method_missing" && resolved.Method.HasSameImplementation(defaultMethodMissing) &&
+                !values.IsEmpty && values[0].Reference is RubySymbol symbol)
+                pendingDispatchMethodMissing = dispatch with { Name = symbol };
             try { return resolved.Invoke(receiver, values, call.Block, frame.SourceContext, frame.DefinitionPolicy); }
-            finally { pendingRestAllocation = previous; }
+            finally
+            {
+                pendingDispatchMethodMissing = previousMissing;
+                pendingRestAllocation = previous;
+            }
         }
     }
 
@@ -100,6 +110,15 @@ public sealed partial class RubyInterpreter
         if (!type.SupportsOrdinaryAllocation)
             throw new RubyExecutionException($"Allocation for {type.Name} is unsupported.");
 
+        if (IsAncestor(type, stringClass))
+        {
+            if (type.IsSingletonClass)
+                throw CreateBinaryMessageError(typeErrorClass, "can't create instance of singleton class", block);
+            var text = new RubyString(type, binaryEncoding, string.Empty);
+            InvokeRangeMethod(text, "initialize", arguments, block, null, null, null, initializeArityError: true);
+            return text;
+        }
+
         if (IsAncestor(type, rangeClass))
         {
             if (type.IsSingletonClass)
@@ -120,8 +139,10 @@ public sealed partial class RubyInterpreter
     {
         var scope = frame.ConstantScope;
         var owner = scope?.Namespace ?? objectClass;
-        var isPrivate = scope is null || method.Name == "initialize";
-        var moduleFunction = frame.DefinitionPolicy is { ModuleFunction: true } policy && policy.Owner == owner;
+        var policy = frame.DefinitionPolicy is { } definition && definition.Owner == owner ? definition : null;
+        var visibility = scope is null || method.Name == "initialize" ? RubyMethodVisibility.Private :
+            policy?.Visibility ?? RubyMethodVisibility.Public;
+        var moduleFunction = policy?.ModuleFunction == true;
         var parameters = method.Parameters;
         var hasOnlyRequiredParameters = parameters.Required.Length == parameters.Maximum && !parameters.HasRest &&
             parameters.Keywords.Length == 0 && !parameters.HasKeywordRest && !parameters.RejectKeywords;
@@ -133,7 +154,7 @@ public sealed partial class RubyInterpreter
                 sourceContext: method.Body.SourceContext);
 
         RubyMethod? implementation = null;
-        implementation = new RubyMethod(isPrivate || moduleFunction, (receiver, arguments, block, entry, _, _) =>
+        implementation = new RubyMethod(visibility, (receiver, arguments, block, entry, _, _) =>
         {
             var binding = pendingProtocolBinding;
             if (binding is { } requested && requested.Method.HasSameImplementation(implementation!))
@@ -309,7 +330,7 @@ public sealed partial class RubyInterpreter
         if (moduleFunction)
         {
             var defined = owner.FindOwnMethod(method.Name)!;
-            GetSingletonClass(owner, offset: -1).DefineMethod(method.Name, defined.WithVisibility(isPrivate: false));
+            GetSingletonClass(owner, offset: -1).DefineMethod(method.Name, defined.WithVisibility(RubyMethodVisibility.Public));
         }
 
         // Each optimized operator resolves to an own method on Integer at bootstrap.
@@ -332,6 +353,7 @@ public sealed partial class RubyInterpreter
         {
             if (definitionPolicy?.Owner != module)
                 throw CreateUndefinedVariableOrMethodError(receiver, "module_function", -1);
+            definitionPolicy.Visibility = RubyMethodVisibility.Private;
             definitionPolicy.ModuleFunction = true;
             return nil;
         }
@@ -348,14 +370,14 @@ public sealed partial class RubyInterpreter
             var resolved = module.FindMethod(name) ?? objectClass.FindMethod(name) ??
                 throw CreateNameError(-1, nameErrorClass, name, receiver.ToObject(integerClass),
                     $"undefined method `{name}' for {Describe(receiver)}");
-            if (!module.SetMethodVisibility(name, isPrivate: true))
-                module.SetInheritedMethodVisibility(name, isPrivate: true);
+            if (!module.SetMethodVisibility(name, RubyMethodVisibility.Private))
+                module.SetInheritedMethodVisibility(name, RubyMethodVisibility.Private);
             snapshots.Add((name, resolved.Method));
         }
 
         var singleton = GetSingletonClass(module, offset: -1);
         foreach (var snapshot in snapshots)
-            singleton.DefineMethod(snapshot.Name, snapshot.Method.WithVisibility(isPrivate: false));
+            singleton.DefineMethod(snapshot.Name, snapshot.Method.WithVisibility(RubyMethodVisibility.Public));
         return arguments.Length == 1 ? arguments[0] : new RubyArray(arrayClass, arguments.ToArray()).WithNativeCapacity(arguments.Length);
     }
 
@@ -461,31 +483,15 @@ public sealed partial class RubyInterpreter
         }
     }
 
-    private RubyValue ReadInstanceVariable(RubyValue receiver, string name)
+    private RubyValue ReadInstanceVariable(RubyValue receiver, string name) =>
+        ReadInstanceVariable(receiver, new InstanceVariableKey(name));
+
+    private RubyValue ReadInstanceVariable(RubyValue receiver, InstanceVariableKey name)
     {
-        var value = receiver.Reference?.ReadInstanceVariable(name) ?? default;
+        var value = ReadInstanceVariableSlot(receiver, name);
         return value.IsUnset ? nil : value;
     }
 
-    private void WriteInstanceVariable(RubyValue receiver, string name, RubyValue value, int offset)
-    {
-        var instance = receiver.Reference;
-        if (instance is null || instance is RubyInteger or RubySymbol ||
-            instance == nil || instance == rubyTrue || instance == rubyFalse)
-        {
-            var type = receiver.GetClass(integerClass).Name;
-            var text = receiver.IsInteger ? receiver.Integer.ToString(System.Globalization.CultureInfo.InvariantCulture) :
-                Describe(receiver);
-            throw new RubyRaisedException(new RubyException(frozenErrorClass,
-                $"can't modify frozen {type}: {text}"), offset);
-        }
-
-        // CRuby 3.3.14 freezes heap Floats too (numeric.c:1032). rb_ivar_set
-        // checks the internal flag independently of the Ruby frozen? method.
-        if (instance is RubyFloat or RubyRational or RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
-            throw FrozenWriteError(instance, null, offset);
-        if (instance is RubyClass singleton)
-            singleton.CheckSingletonMutable(methodTable: false);
-        instance.WriteInstanceVariable(name, value);
-    }
+    private void WriteInstanceVariable(RubyValue receiver, InstanceVariableKey name, RubyValue value, int offset) =>
+        MutableInstanceVariableReceiver(receiver, null, offset).WriteInstanceVariableSlot(name, value);
 }

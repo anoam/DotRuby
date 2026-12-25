@@ -10,7 +10,7 @@ public sealed partial class RubyInterpreter
             ? new RubyHash(hashClass, hashKeyMethods)
             : MandatoryTallyHash(arguments[0]);
         if (!arguments.IsEmpty)
-            CheckHashMutable(result);
+            CheckHashMutable(result, block);
         InvokeEnumerableProtocol(receiver, "each", [], values =>
         {
             values = RubyMethod.StripKeywords(values);
@@ -60,13 +60,5 @@ public sealed partial class RubyInterpreter
             throw ClassTypeError(-1,
                 $"can't convert {name} to Hash ({name}#to_hash gives {converted.GetClass(integerClass).Name})");
         return result;
-    }
-
-    private void CheckHashMutable(RubyHash hash)
-    {
-        if (!hash.IsFrozen) return;
-        var description = InspectValue(hash);
-        throw new RubyRaisedException(new RubyException(frozenErrorClass,
-            InspectDiagnostic($"can't modify frozen {hash.LookupClass.Name}: ", description)), -1);
     }
 }

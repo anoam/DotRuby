@@ -84,12 +84,13 @@ retained = {
     "ParenthesesNode": "body",
     "ArrayNode": "elements",
     "ForNode": "index collection statements",
-    "CallNode": "name receiver arguments block",
+    "CallNode": "name receiver arguments block message_loc call_operator_loc",
     "StringNode": "unescaped",
     "RangeNode": "left right",
     "IntegerNode": "value",
     "FloatNode": "value",
     "RationalNode": "numerator denominator",
+    "ImaginaryNode": "numeric",
     "SingletonClassNode": "locals expression body",
     "BlockNode": "locals parameters body",
     "LambdaNode": "locals parameters body",
@@ -99,7 +100,8 @@ retained = {
     "OptionalParameterNode": "name value",
     "RestParameterNode": "name",
     "RequiredParameterNode": "name",
-    **dict.fromkeys(("NilNode", "SelfNode", "TrueNode", "FalseNode", "RedoNode", "RetryNode"), ""),
+    **dict.fromkeys(("NilNode", "SelfNode", "TrueNode", "FalseNode", "RedoNode", "RetryNode",
+                     "SourceFileNode", "SourceLineNode"), ""),
 }
 
 cases = dict(re.findall(r"case (PM_\w+_NODE): \{\n(.*?)\n        \}", serializer, re.S))

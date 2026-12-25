@@ -13,7 +13,7 @@ public sealed partial class RubyInterpreter
         var name = maximum ? "max" : "min";
         var original = maximum ? nativeArrayMax : nativeArrayMin;
         var method = arrayClass.FindMethod(name);
-        if (method is not { IsPrivate: false } resolved || !resolved.Method.HasSameImplementation(original))
+        if (method is not { IsPublic: true } resolved || !resolved.Method.HasSameImplementation(original))
             return InvokeEnumerableProtocol(receiver, name, [], null);
         var source = (RubyArray)receiver.Reference!;
         if (source.Count == 0) return nil;

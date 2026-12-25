@@ -104,12 +104,26 @@ public sealed partial class RubyInterpreter
         {
             var superclass = instance is RubyClass rubyClass
                 ? rubyClass.Superclass is { } parent ? GetSingletonClass(parent, offset) : classClass
-                : instance.Class;
-            var singletonClass = new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass) { IsSingletonClass = true };
-            if (instance is RubyRational or RubyRange { IsFrozen: true } or RubyString { IsFrozen: true })
+                : instance.LookupClass;
+            var singletonClass = new RubyClass($"#<Class:{Describe(target)}>", classClass, superclass)
+                { AttachedObject = instance };
+            if (instance.IsExplicitlyFrozen ||
+                instance is RubyRational or RubyRange { IsFrozen: true } or RubyString { IsFrozen: true } or
+                RubyArray { IsFrozen: true } or RubyHash { IsFrozen: true })
                 GuardFrozenSingleton(instance, singletonClass, offset);
             return singletonClass;
         });
+    }
+
+    private RubyClass OpenSingletonClass(RubyValue target, int offset)
+    {
+        var singleton = GetSingletonClass(target, offset);
+        // An explicit opening copies the frozen flag of an attached eigenclass.
+        // Ordinary class-side lookup may create or use the metaclass without doing this.
+        if (target.Reference is RubyClass { FrozenSingletonMutation: not null } attached &&
+            singleton.FrozenSingletonMutation is null)
+            GuardFrozenSingleton(attached, singleton, offset);
+        return singleton;
     }
 
     private void GuardFrozenSingleton(RubyObject instance, RubyClass singleton, int offset)

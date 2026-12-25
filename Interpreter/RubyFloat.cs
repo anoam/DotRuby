@@ -6,6 +6,13 @@ public sealed class RubyFloat(RubyClass rubyClass, double value) : RubyObject(ru
 {
     public double Value { get; } = value;
 
+    internal int ValueHash()
+    {
+        // CRuby's rb_dbl_long_hash normalizes signed zero and preserves the other bits.
+        var bits = Value == 0.0 ? 0UL : BitConverter.DoubleToUInt64Bits(Value);
+        return HashCode.Combine(unchecked((uint)bits), (uint)(bits >> 32));
+    }
+
     public static double FromInteger(BigInteger value)
     {
         if (value.IsZero)

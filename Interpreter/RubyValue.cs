@@ -57,25 +57,41 @@ internal readonly struct RubyValue
                 : runtime.CreateUndefinedMethodError(this, name, context.Offset);
         }
 
+        return SendResolvedMessage(runtime, name, resolved, arguments, in context, block, keywordNames, keywordStorage);
+    }
+
+    internal RubyValue SendResolvedMessage(RubyInterpreter runtime, string name, ResolvedMethod resolved,
+        ReadOnlySpan<RubyValue> arguments, in RubyCallContext context, RubyBlock? block,
+        string[]? keywordNames = null, Span<RubyValue> keywordStorage = default, bool nativeBinding = false)
+    {
         if (resolved.IsPrivate && !context.AllowsPrivate)
             throw runtime.CreatePrivateMethodError(this, name, context.Offset);
 
         try
         {
+            var denied = resolved.Visibility == RubyMethodVisibility.Protected && !context.AllowsPrivate &&
+                !runtime.IsProtectedCaller(context.CallerSelf, resolved);
             if (keywordNames is not null)
             {
                 var positional = arguments[..^keywordNames.Length];
                 var values = arguments[^keywordNames.Length..];
-                if (resolved.Method.FixedKeywords?.Invoke(this, positional, keywordNames, values, resolved.Entry) is { } result)
+                if (!denied && resolved.Method.FixedKeywords?.Invoke(this, positional, keywordNames, values, resolved.Entry) is { } result)
                     return result;
 
                 // Dynamic replacement and signatures needing an observable Hash use the ordinary binder.
                 var hash = runtime.PackFixedKeywords(keywordNames, values);
                 keywordStorage[positional.Length] = hash;
-                return resolved.Invoke(this, keywordStorage[..(positional.Length + 1)], block,
-                    context.SourceContext, context.DefinitionPolicy);
+                var packed = keywordStorage[..(positional.Length + 1)];
+                if (denied)
+                    return runtime.InvokeDeniedProtected(this, name, packed, in context, block);
+                return resolved.Invoke(this, packed, block, context.SourceContext, context.DefinitionPolicy);
             }
-            return resolved.Invoke(this, arguments, block, context.SourceContext, context.DefinitionPolicy);
+            if (denied)
+                return runtime.InvokeDeniedProtected(this, name, arguments, in context, block);
+            return nativeBinding
+                ? runtime.InvokeProtocolHook(resolved, this, arguments, initializeArityError: true, block,
+                    context.SourceContext, context.DefinitionPolicy)
+                : resolved.Invoke(this, arguments, block, context.SourceContext, context.DefinitionPolicy);
         }
         catch (RubyRaisedException error) when (error.ByteOffset < 0)
         {

@@ -72,11 +72,19 @@ public sealed partial class RubyInterpreter
             // rb_ivar_foreach walks the initial shape and reads each live slot.
             foreach (var name in obj.SnapshotInstanceVariableNames())
             {
-                if (!name.StartsWith('@'))
+                if (!name.Name.StartsWith('@'))
                     continue;
-                var value = obj.ReadInstanceVariable(name);
-                var label = (first ? " " : ", ") + name + "=";
-                AppendBufferString(result, new RubyString(stringClass, utf8Encoding, label));
+                var value = obj.ReadInstanceVariableSlot(name);
+                if (value.IsUnset)
+                    continue;
+                var label = (first ? " " : ", ") + name.Name + "=";
+                var encodedLabel = name.IsBinary
+                    ? new RubyString(stringClass, binaryEncoding, System.Text.Encoding.Latin1.GetBytes(label))
+                    : new RubyString(stringClass, utf8Encoding, label);
+                if (result.AsciiOnly)
+                    AppendBufferString(result, encodedLabel);
+                else
+                    AppendBytes(result, encodedLabel.Bytes, result.Encoding);
                 AppendBufferString(result, InspectValue(value));
                 first = false;
             }

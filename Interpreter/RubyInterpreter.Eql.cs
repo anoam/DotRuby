@@ -6,7 +6,7 @@ public sealed partial class RubyInterpreter
 
     // object.c rb_eql first tests VALUE identity. Its vm_insnhelper.c fast
     // paths test the original == entry, even when eql? itself was replaced.
-    private bool NativeEql(RubyValue left, RubyValue right)
+    private bool NativeEql(RubyValue left, RubyValue right, bool initializeArityError = false)
     {
         if (NativeValueIdentity(left, right))
             return true;
@@ -28,7 +28,7 @@ public sealed partial class RubyInterpreter
             right.Reference is RubyString other && HasBasicEqualityOperator(stringClass))
             return RubyString.EqualsBytesAndEncoding(other, text);
 
-        return IsTruthy(InvokeRangeMethod(left, "eql?", [right], null, null, null, null));
+        return IsTruthy(InvokeRangeMethod(left, "eql?", [right], null, null, null, null, initializeArityError));
     }
 
     private bool HasBasicEqualityOperator(RubyClass type) =>

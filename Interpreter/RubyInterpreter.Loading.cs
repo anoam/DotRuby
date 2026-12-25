@@ -1,35 +1,124 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+
 namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
     private readonly record struct ResolvedFeature(string Identity, string DisplayPath);
+    private const int MaximumPathCoercionDepth = 128;
+    private const int MaximumLoadDepth = 128;
+    private int pathCoercionDepth;
+    private int loadDepth;
 
-    private RubyValue RequireFeature(RubyValue feature, SourceContext? sourceContext, bool relative)
+    private RubyValue KernelLoad(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block,
+        AncestorEntry owner, SourceContext? sourceContext, RubyMethodDefinitionPolicy? definitionPolicy)
+    {
+        if (arguments.Length is < 1 or > 2)
+            throw CreateBinaryMessageError(argumentErrorClass,
+                $"wrong number of arguments (given {arguments.Length}, expected 1..2)", block);
+        if (loadDepth >= MaximumLoadDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw SystemStackError();
+
+        loadDepth++;
+        try
+        {
+            var filename = CoercePathString(arguments[0], block);
+            var source = ResolveLoad(filename, sourceContext?.UseJson == true, block) ?? throw CreateLoadError(filename, block);
+            if (arguments.Length == 2 && IsTruthy(arguments[1]))
+                throw CreateBinaryMessageError(argumentErrorClass, "wrapped load is unsupported", block);
+
+            using var script = PrepareLoadFile(source, filename, block);
+            script.Execute();
+            return rubyTrue;
+        }
+        finally
+        {
+            loadDepth--;
+        }
+    }
+
+    private SourceContext? ResolveLoad(RubyString filename, bool useJson, RubyBlock? block)
+    {
+        const string nullByteMessage = "string contains null byte";
+        CheckPathNullByte(filename, block, nullByteMessage);
+        var decodable = TryDecodeUtf8(filename.Bytes, out var requested);
+        var pathForm = decodable ? requested : Encoding.Latin1.GetString(filename.Bytes);
+        if (IsExplicitPath(pathForm))
+            return decodable ? ResolveLoadCandidate(Path.GetFullPath(requested), useJson) : null;
+
+        var directories = ExpandLoadPath(block);
+        // A load-path callback can change the supplied String before file lookup begins.
+        CheckPathNullByte(filename, block, nullByteMessage);
+        if (!TryDecodeUtf8(filename.Bytes, out requested) || requested.Length == 0)
+            return null;
+        foreach (var directory in directories)
+        {
+            var resolved = ResolveLoadCandidate(Path.GetFullPath(Path.Combine(directory, requested)), useJson);
+            if (resolved is not null)
+                return resolved;
+        }
+        return ResolveLoadCandidate(requested, useJson, filename);
+    }
+
+    private SourceContext? ResolveLoadCandidate(string path, bool useJson, RubyString? originalDisplay = null)
+    {
+        if (!File.Exists(path))
+            return null;
+        var display = originalDisplay is null ? new RubyString(stringClass, utf8Encoding, path)
+            : new RubyString(stringClass, originalDisplay.Encoding, originalDisplay.Bytes.ToArray());
+        return new SourceContext(CanonicalSourcePath(path), useJson) { DisplayFilename = display };
+    }
+
+    private PreparedScript PrepareLoadFile(SourceContext source, RubyString filename, RubyBlock? block)
+    {
+        try
+        {
+            return PrepareFileSource(source);
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw CreateLoadError(filename, block);
+        }
+    }
+
+    private RubyValue RequireFeature(RubyValue feature, SourceContext? sourceContext, bool relative, RubyBlock? block)
     {
         var directory = relative
             ? sourceContext?.Directory ?? throw CreateLoadError("cannot infer basepath", path: null)
             : null;
 
-        var requested = CoerceFeatureName(feature);
-        if (requested.IndexOf('\0') >= 0)
-            throw new RubyRaisedException(new RubyException(argumentErrorClass, "path name contains null byte"), -1);
+        var path = CoercePathString(feature, block);
+        CheckPathNullByte(path, block);
+        var requested = path.Value;
+        var knownFeatures = SnapshotLoadedFeatures(block);
 
-        if (!relative && IsVirtualLogicalFeatureLoaded(requested))
-            return rubyFalse;
-        if (!relative && !IsExplicitPath(requested) && IsLoadedFromActiveLoadPath(requested))
-            return rubyFalse;
-        if (!relative && Path.IsPathFullyQualified(requested) && requested.EndsWith(".rb", StringComparison.Ordinal) &&
-            IsExactLoadedPath(requested))
-            return rubyFalse;
-
-        var resolved = relative ? ResolveRelative(requested, directory!) : ResolveRequire(requested);
+        ResolvedFeature? resolved;
+        if (relative || Path.IsPathFullyQualified(requested))
+        {
+            var absolute = Path.GetFullPath(relative ? Path.Combine(directory!, requested) : requested);
+            if (absolute.EndsWith(".rb", StringComparison.Ordinal) && knownFeatures.Contains(absolute))
+                return rubyFalse;
+            resolved = ResolveRubyFile(absolute);
+        }
+        else
+        {
+            var sourceExtension = requested.EndsWith(".rb", StringComparison.Ordinal);
+            if (sourceExtension || !Path.GetFileName(requested).Contains('.')
+                ? IsIndexedFeatureLoaded(requested, sourceExtension, knownFeatures, block)
+                : knownFeatures.Any(loaded => !Path.IsPathFullyQualified(loaded) && IsLogicalFeatureEquivalent(loaded, requested)))
+                return rubyFalse;
+            resolved = IsExplicitPath(requested)
+                ? ResolveRubyFile(Path.GetFullPath(requested))
+                : ResolveRequire(requested, ExpandLoadPath(block));
+        }
         if (resolved is null)
         {
             var missingPath = relative ? Path.GetFullPath(Path.Combine(directory!, requested)) : requested;
             throw CreateLoadError($"cannot load such file -- {missingPath}", missingPath);
         }
 
-        if (IsFeatureLoaded(resolved.Value) || !loadingFeatures.Add(resolved.Value.Identity))
+        if (IsFeatureLoaded(resolved.Value, block) || !loadingFeatures.TryAdd(resolved.Value.Identity, resolved.Value.DisplayPath))
             return rubyFalse;
 
         try
@@ -47,100 +136,121 @@ public sealed partial class RubyInterpreter
         }
     }
 
-    private string CoerceFeatureName(RubyValue value)
+    private RubyString CoercePathString(RubyValue value, RubyBlock? block)
     {
         if (value.Reference is RubyString text)
-            return text.Value;
+            return text;
+        if (pathCoercionDepth >= MaximumPathCoercionDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw SystemStackError();
 
-        var pathMethod = GetLookupClass(value).FindMethod("to_path");
-        var context = new RubyCallContext(value, -1, AllowsPrivate: true);
-        var path = pathMethod is null ? value : value.SendMessage(this, "to_path", [], in context);
-        if (path.Reference is RubyString pathText)
-            return pathText.Value;
-
-        var stringMethod = GetLookupClass(path).FindMethod("to_str");
-        if (stringMethod is null)
-            throw ClassTypeError(-1, "no implicit conversion of object into String");
-        var converted = path.SendMessage(this, "to_str", [], new RubyCallContext(path, -1, AllowsPrivate: true));
-        return converted.Reference is RubyString convertedText
-            ? convertedText.Value
-            : throw ClassTypeError(-1, "can't convert object to String");
+        pathCoercionDepth++;
+        try
+        {
+            var converted = CheckNativeProtocol(value, "to_path", [], refreshDirectLookup: true, initializeArityError: true);
+            return StrictToString(converted.IsUnset ? value : converted, block);
+        }
+        finally
+        {
+            pathCoercionDepth--;
+        }
     }
 
-    private ResolvedFeature? ResolveRequire(string requested)
+    private void CheckPathNullByte(RubyString text, RubyBlock? block, string message = "path name contains null byte")
     {
-        if (IsExplicitPath(requested))
-            return ResolveRubyFile(Path.GetFullPath(requested));
+        if (text.Bytes.Contains((byte)0))
+            throw CreateBinaryMessageError(argumentErrorClass, message, block);
+    }
 
-        foreach (var entry in loadPath.Elements)
+    private List<string> ExpandLoadPath(RubyBlock? block)
+    {
+        var expanded = new List<string>(loadPath.Count);
+        // A callback can modify the array before we read the next index.
+        for (var index = 0; index < loadPath.Count; index++)
         {
-            if (entry.Reference is not RubyString directory)
-                continue;
-            var resolved = ResolveRubyFile(Path.Combine(directory.Value, requested));
+            var entry = loadPath[index];
+            var directory = CoercePathString(entry, block);
+            if (entry.Reference is RubyString)
+                StringFreeze(entry, [], block: null);
+            CheckPathNullByte(directory, block);
+            if (!directory.Bytes.IsEmpty && TryDecodeUtf8(directory.Bytes, out var text))
+                expanded.Add(CanonicalDirectoryPath(Path.GetFullPath(text)));
+        }
+        return expanded;
+    }
+
+    private ResolvedFeature? ResolveRequire(string requested, List<string> loadDirectories)
+    {
+        foreach (var directory in loadDirectories)
+        {
+            var resolved = ResolveRubyFile(Path.Combine(directory, requested));
             if (resolved is not null)
                 return resolved;
         }
         return null;
     }
 
-    // CRuby consults the live feature list against the current load-path
-    // candidates, not only the first file that would otherwise be selected.
-    private bool IsLoadedFromActiveLoadPath(string requested)
+    private bool IsIndexedFeatureLoaded(string requested, bool sourceExtension, List<string> knownFeatures, RubyBlock? block)
     {
-        foreach (var entry in loadPath.Elements)
+        // Consult the snapshot in order. A matching logical entry can avoid
+        // callbacks, but an earlier absolute match starts the first expansion.
+        List<string>? directories = null;
+        var logical = !IsExplicitPath(requested);
+        var rubyPath = sourceExtension ? requested : requested + ".rb";
+        var suffix = Path.DirectorySeparatorChar + rubyPath.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        foreach (var loaded in knownFeatures)
         {
-            if (entry.Reference is not RubyString directory)
+            if (!Path.IsPathFullyQualified(loaded))
+            {
+                if (logical ? IsLogicalFeatureEquivalent(loaded, requested) : loaded == rubyPath)
+                    return true;
                 continue;
-            var candidate = ResolveRubyFile(Path.Combine(directory.Value, requested));
-            if (candidate is { } feature && IsFeatureLoaded(feature))
+            }
+            if (!logical || !loaded.EndsWith(suffix, StringComparison.Ordinal))
+                continue;
+
+            directories ??= ExpandLoadPath(block);
+            if (directories.Any(directory => Path.GetFullPath(Path.Combine(directory, rubyPath)) == loaded))
                 return true;
         }
-        return false;
+
+        directories ??= ExpandLoadPath(block);
+        return logical && sourceExtension && directories.Any(directory =>
+            loadingFeatures.ContainsValue(Path.GetFullPath(Path.Combine(directory, rubyPath))));
     }
 
-    private ResolvedFeature? ResolveRelative(string requested, string directory) =>
-        ResolveRubyFile(Path.GetFullPath(Path.Combine(directory, requested)));
-
-    private ResolvedFeature? ResolveRubyFile(string candidate)
+    private List<string> SnapshotLoadedFeatures(RubyBlock? block)
     {
-        var rubyPath = candidate.EndsWith(".rb", StringComparison.Ordinal) ? candidate : candidate + ".rb";
-        if (!File.Exists(rubyPath))
-            return null;
-
-        var display = Path.GetFullPath(rubyPath);
-        return new ResolvedFeature(CanonicalSourcePath(display), display);
-    }
-
-    private bool IsFeatureLoaded(ResolvedFeature feature)
-    {
+        var paths = new List<string>();
         foreach (var entry in loadedFeatures.Elements)
         {
             if (entry.Reference is not RubyString text)
                 continue;
-            if (TryCanonicalExistingPath(text.Value, out var identity) && identity == feature.Identity)
-                return true;
-            if (Path.IsPathFullyQualified(text.Value) && Path.GetFullPath(text.Value) == feature.DisplayPath)
+            CheckPathNullByte(text, block);
+            if (TryDecodeUtf8(text.Bytes, out var path))
+                paths.Add(Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : path);
+        }
+        return paths;
+    }
+
+    private static string AbsoluteRubyPath(string candidate) =>
+        Path.GetFullPath(candidate.EndsWith(".rb", StringComparison.Ordinal) ? candidate : candidate + ".rb");
+
+    private ResolvedFeature? ResolveRubyFile(string candidate)
+    {
+        var display = AbsoluteRubyPath(candidate);
+        if (!File.Exists(display))
+            return null;
+
+        return new ResolvedFeature(CanonicalSourcePath(display), display);
+    }
+
+    private bool IsFeatureLoaded(ResolvedFeature feature, RubyBlock? block)
+    {
+        foreach (var path in SnapshotLoadedFeatures(block))
+        {
+            if (path == feature.DisplayPath || TryCanonicalExistingPath(path, out var identity) && identity == feature.Identity)
                 return true;
         }
-        return false;
-    }
-
-    private bool IsVirtualLogicalFeatureLoaded(string requested)
-    {
-        foreach (var value in loadedFeatures.Elements)
-            if (value.Reference is RubyString text && !Path.IsPathFullyQualified(text.Value) &&
-                IsLogicalFeatureEquivalent(text.Value, requested))
-                return true;
-        return false;
-    }
-
-    private bool IsExactLoadedPath(string requested)
-    {
-        var fullPath = Path.GetFullPath(requested);
-        foreach (var value in loadedFeatures.Elements)
-            if (value.Reference is RubyString text && Path.IsPathFullyQualified(text.Value) &&
-                Path.GetFullPath(text.Value) == fullPath)
-                return true;
         return false;
     }
 
@@ -158,11 +268,30 @@ public sealed partial class RubyInterpreter
         ? value[..^3]
         : value;
 
+    private static string CanonicalDirectoryPath(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        return directory.Exists ? ResolveExistingDirectory(directory) : path;
+
+        static string ResolveExistingDirectory(DirectoryInfo directory)
+        {
+            var target = directory.ResolveLinkTarget(returnFinalTarget: true);
+            if (target is not null)
+                return target.FullName;
+            return directory.Parent is { } parent
+                ? Path.Combine(ResolveExistingDirectory(parent), directory.Name)
+                : directory.FullName;
+        }
+    }
+
     private static string CanonicalSourcePath(string path)
     {
         var fullPath = Path.GetFullPath(path);
         var resolved = new FileInfo(fullPath).ResolveLinkTarget(returnFinalTarget: true);
-        return resolved is null ? fullPath : Path.GetFullPath(resolved.FullName);
+        var target = resolved?.FullName ?? fullPath;
+        return Path.GetDirectoryName(target) is { } directory
+            ? Path.Combine(CanonicalDirectoryPath(directory), Path.GetFileName(target))
+            : target;
     }
 
     private static bool TryCanonicalExistingPath(string path, out string canonical)
@@ -181,6 +310,14 @@ public sealed partial class RubyInterpreter
         var error = new RubyException(loadErrorClass, message);
         if (path is not null)
             error.WriteInstanceVariable("path", new RubyString(stringClass, path));
+        return new RubyRaisedException(error, -1);
+    }
+
+    private RubyRaisedException CreateLoadError(RubyString filename, RubyBlock? block)
+    {
+        var message = InspectDiagnostic("cannot load such file -- ", filename);
+        var error = CreateException(loadErrorClass, [message], block);
+        MutableInstanceVariableReceiver(error, block, offset: -1).WriteInstanceVariable("path", filename);
         return new RubyRaisedException(error, -1);
     }
 }

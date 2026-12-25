@@ -17,7 +17,7 @@ public sealed partial class RubyInterpreter
                 return RangeRespondsTo(other, "to_hash") ? ReverseNativeEqual(other, receiver, eql: true) : rubyFalse;
             // rb_respond_to is a public capability probe, never a conversion.
             // General custom reflection hooks retain their existing bounds.
-            return GetLookupClass(other).FindMethod("to_hash") is { IsPrivate: false }
+            return GetLookupClass(other).FindMethod("to_hash") is { IsPublic: true }
                 ? ReverseNativeEqual(other, receiver) : rubyFalse;
         }
 

@@ -2,11 +2,11 @@ namespace DotRuby.Interpreter;
 
 public sealed partial class RubyInterpreter
 {
-    private RubyValue ArrayElementWrite(RubyValue receiver, ReadOnlySpan<RubyValue> arguments)
+    private RubyValue ArrayElementWrite(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (arguments.Length is not (2 or 3))
-            throw ArgumentError(arguments.Length, "2..3");
-        CheckArrayMutable(receiver);
+            throw ArrayMutationArityError(arguments.Length, "2..3", block);
+        CheckArrayMutable(receiver, block);
         var array = (RubyArray)receiver.Reference!;
         long start, length;
         if (arguments.Length == 3)
@@ -44,7 +44,7 @@ public sealed partial class RubyInterpreter
                     throw ArrayWriteIndexTooSmall(originalStart, array.Count);
                 if (start >= Array.MaxLength)
                     throw ArrayWriteIndexTooBig(start);
-                CheckArrayMutable(receiver);
+                CheckArrayMutable(receiver, block);
                 array.Store((int)start, arguments[1], nil);
                 return arguments[1];
             }
@@ -65,7 +65,7 @@ public sealed partial class RubyInterpreter
         var retained = start >= array.Count ? start : array.Count - length;
         if (retained > Array.MaxLength - replacementCount)
             throw ArrayWriteIndexTooBig(start >= array.Count ? start : retained + replacementCount);
-        CheckArrayMutable(receiver);
+        CheckArrayMutable(receiver, block);
         if (replacement is null)
             array.Splice((int)start, (int)length, [value], nil);
         else

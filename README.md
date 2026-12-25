@@ -10,35 +10,35 @@ DotRuby is my personal experiment in building a Ruby interpreter on .NET. It’s
 
 ## Current status
 
-Source snapshot `33cee8d`, verified on December 18, 2026.
+Source snapshot `dd1ef22`, verified on December 25, 2026.
 
 **Ruby support.** DotRuby runs a subset of Ruby that includes classes and modules, blocks and lambdas, exceptions, and some forms of pattern matching. Regular expressions are still missing.
 
-This release adds `Rational` literals and the `Rational(...)` constructor, with support for arithmetic, comparison, rounding, and use as hash keys. It expands conversion between integers, floats, strings, and rationals, and improves exponentiation, `quo`, and `fdiv` across numeric types.
+This release adds `Complex` numbers and imaginary literals, with support for addition, subtraction, equality, conversions, and results from raising negative real numbers to fractional powers. It also adds `Rational#marshal_dump`.
 
-Modules gain `include?` and `included_modules`. The interpreter also improves freezing behavior for immutable values and adds `nil` conversions to integers, floats, arrays, hashes, and rationals.
+Ruby code can use `eval` in the caller's lexical scope and inspect or update captured locals through `Binding`. This release also improves reflective method calls, instance variable access, object freezing, and hash key lookup.
 
-**Standard library.** DotRuby can load Ruby source through `require` and `require_relative`. The upstream `base64` library runs from source and passes the selected RubySpec checks. Broader standard-library support is still in progress.
+**Standard library.** DotRuby can load Ruby source through `require`, `require_relative`, and `load`. Required and loaded files run in fresh top-level frames. The upstream `base64` library runs from source and passes the selected RubySpec checks. Broader standard-library support is still in progress.
 
 ### Tests
 
-The Release build passed 17,455 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/33cee8d/tests.md)
+The Release build passed 18,511 tests with zero failures or skips. RubySpec counts cover selected cases across Ruby 3.3, 3.4, and 4.0. [Test report](reports/dd1ef22/tests.md)
 
 | Suite | Passed |
 | --- | ---: |
-| Interpreter tests | 17,071 |
+| Interpreter tests | 18,127 |
 | RubySpec language | 225 |
 | RubySpec core | 81 |
 | RubySpec standard library (`base64`) | 78 |
 
 ### Benchmarks
 
-Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/33cee8d/benchmarks.md)
+Release build timings compared with CRuby 3.3.5 on Linux x86-64. [Benchmark report](reports/dd1ef22/benchmarks.md)
 
 | Suite | DotRuby time / CRuby time | Within 5× |
 | --- | ---: | ---: |
-| Full process runs | 1.98×–3.51× | 8 of 8 |
-| Prepared scripts | 1.09×–44.04× | 10 of 48 |
+| Full process runs | 2.09×–3.68× | 8 of 8 |
+| Prepared scripts | 1.12×–57.54× | 8 of 48 |
 
 ## Third-party notices
 

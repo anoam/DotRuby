@@ -257,7 +257,7 @@ public sealed class HashStringKeyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void HashObservesOnlyNativeCoderangePartitionsAndLeavesExistingNonStringModel(bool json)
+    public void HashObservesOnlyNativeCoderangePartitionsAndBypassesCallbacksInIdentityMode(bool json)
     {
         foreach (var tag in new[] { "UTF-8", "US-ASCII", "ASCII-8BIT" })
         foreach (var bytes in new[] { Array.Empty<byte>(), new byte[] { 97 }, new byte[] { 255 } })
@@ -284,7 +284,25 @@ public sealed class HashStringKeyTests
             Assert.Equal(expected, codeRange.GetValue(StoredKey(globals, "$hash"))!.ToString());
         }
         var otherRuntime = new RubyInterpreter(TextWriter.Null);
-        using var otherScript = otherRuntime.PrepareBytecode("class OtherKey;def hash;raise 'hash';end;def eql?(o);raise 'eql';end;end;$a=OtherKey.new;$b=OtherKey.new;$hash={$a=>7};raise 'existing key' if $hash[$a]!=7;raise 'other key' if $hash[$b]!=nil;$hash[1]=8;raise 'integer' if $hash[1]!=8", useJson: json);
+        const string identitySource = """
+            class OtherKey
+              def hash
+                raise 'hash'
+              end
+              def eql?(other)
+                raise 'eql'
+              end
+            end
+            a = OtherKey.new
+            b = OtherKey.new
+            hash = {}.compare_by_identity
+            hash[a] = 7
+            raise 'existing key' if hash[a] != 7
+            raise 'other key' if hash[b] != nil
+            hash[1] = 8
+            raise 'integer' if hash[1] != 8
+            """;
+        using var otherScript = otherRuntime.PrepareBytecode(identitySource, useJson: json);
         otherScript.Execute();
     }
 

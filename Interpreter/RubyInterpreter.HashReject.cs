@@ -17,13 +17,12 @@ public sealed partial class RubyInterpreter
     private RubyValue HashRejectBang(RubyValue receiver, ReadOnlySpan<RubyValue> arguments, RubyBlock? block)
     {
         if (!arguments.IsEmpty)
-            throw ArgumentError(arguments.Length, "0");
+            throw ZeroArgumentError(arguments.Length, block);
         if (block is null)
             return new RubyMethodEnumerator(enumeratorClass, receiver, "reject!", []);
         var hash = (RubyHash)receiver.Reference!;
         var count = hash.Count;
-        hash.DeleteIf((key, value) => IsTruthy(block([key, value])),
-            HashRejectInsertionError);
+        FilterHashEntries(hash, block, removeTruthy: true, HashRejectInsertionError);
         return hash.Count == count ? nil : receiver;
     }
 
